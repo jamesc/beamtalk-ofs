@@ -36,7 +36,7 @@ KINDS = [
 
 
 def kind_of(name):
-    inner = name.split("/", 1)[1]
+    _tree, _, inner = name.partition("/")
     return next((kind for pattern, kind in KINDS if re.fullmatch(pattern, inner)), None)
 
 

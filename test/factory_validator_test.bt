@@ -162,6 +162,13 @@ TestCase subclass: FactoryValidatorTest
         self assert: (errs collect: [:e | e rule]) equals: #(#unknown_file)
       ]
 
+  testFileWithoutName =>
+    task := "title: t\nprompt: p\nsuccessCriteria: s\n"
+    errs := (self errors: "secretName: S\n" kind: #webhook path: "webhooks/.yaml")
+      ++ (self errors: task kind: #benchmark path: "benchmarks/x/tasks/.yaml")
+    self assert: (errs collect: [:e | e rule]) equals: #(#format, #format)
+    self assert: (self errors: task kind: #benchmark path: "benchmarks/x/tasks/a.yaml") equals: #()
+
   testMissingFactoryFile =>
     errs := (FactoryValidator validate: (FactoryTree root: "." resources: #())) match: [
       Result ok: _ -> #();

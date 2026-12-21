@@ -32,6 +32,7 @@ Object subclass: FactoryValidator
   /// Every broken rule in one file.
   class check: r :: Resource -> List(ValidationError) =>
     n := SpecNode of: r
+    (self isUnnamed: r) ifTrue: [^n fail: #format message: "the file needs a name before `.yaml`"]
     r kind match: [
       #factory -> FactorySpec check: n;
       #worker -> WorkerSpec check: n;
@@ -42,6 +43,10 @@ Object subclass: FactoryValidator
       #import -> ImportCheck check: n;
       #benchmark -> self checkBenchmark: r node: n
     ]
+
+  /// True for a file called just `.yaml`, which gives its resource no name.
+  class isUnnamed: r :: Resource -> Boolean =>
+    (r path splitOn: "/") last =:= ".yaml"
 
   class checkBenchmark: r :: Resource node: n :: SpecNode -> List(ValidationError) =>
     (self benchmarkKind: r) match: [
