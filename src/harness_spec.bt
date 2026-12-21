@@ -1,0 +1,79 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// HarnessSpec — which agent harness runs a worker, and how.
+///
+/// `ofs` does not know which harness types exist: any well-formed `type` is
+/// accepted, and the runtime checks it against the backends it has.
+///
+/// A nil field is inherited. In `reasoningLevel` and `auth` an authored null
+/// means something else: it clears the inherited value. Those hold `#clear`
+/// then (for `reasoningLevel`, an empty string does the same).
+Value subclass: HarnessSpec
+  field: type :: String | Nil = nil
+  field: model :: String | Nil = nil
+  field: reasoningLevel :: String | #clear | Nil = nil
+  field: auth :: HarnessAuthSpec | #clear | Nil = nil
+
+  /// The rules for a worker's or automation's `harness`: any part, at least one.
+  class checkOverride: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      sets := (n get: "type") isNil not
+        or: [(n get: "model") isNil not or: [(n has: "reasoningLevel") or: [n has: "auth"]]]
+      #(
+        self checkFields: n,
+        sets
+          ifTrue: [#()]
+          ifFalse: [
+            n fail: #required message: "needs one of `type`, `model`, `reasoningLevel`, `auth`"
+          ],
+        n at: "type" check: [:v | v nullableNonBlank],
+        n at: "model" check: [:v | v nullableText],
+        n at: "reasoningLevel" check: [:v | v nullableText]
+      ) flatten
+    ]
+
+  /// The rules for the `harness` of `workerDefaults`: type and model required.
+  class checkDefault: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        self checkFields: n,
+        n require: #("type", "model"),
+        n at: "type" check: [:v | v nonBlank],
+        n at: "model" check: [:v | v text],
+        n at: "reasoningLevel" check: [:v | v nullableNonBlank]
+      ) flatten
+    ]
+
+  /// The rules for a benchmark configuration's `harness`, which has no
+  /// `reasoningLevel`.
+  class checkBenchmark: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("type", "model", "auth"),
+        n require: #("type", "model"),
+        n at: "type" check: [:v | v nonBlank],
+        n at: "model" check: [:v | v nonBlank],
+        n at: "auth" check: [:v | HarnessAuthSpec check: v]
+      ) flatten
+    ]
+
+  class checkFields: n :: SpecNode -> List(ValidationError) =>
+    (n allow: #("type", "model", "reasoningLevel", "auth"))
+      ++ (n at: "auth" check: [:v | HarnessAuthSpec check: v])
+
+  class from: n :: SpecNode -> HarnessSpec =>
+    level := n get: "reasoningLevel" ifAbsent: "inherit"
+    HarnessSpec
+      type: (n get: "type")
+      model: (n get: "model")
+      reasoningLevel: ((n has: "reasoningLevel")
+        ifTrue: [(level isNil or: [level isEmpty]) ifTrue: [#clear] ifFalse: [level]]
+        ifFalse: [nil]
+      )
+      auth: ((n has: "auth")
+        ifTrue: [
+          (n get: "auth") isNil ifTrue: [#clear] ifFalse: [HarnessAuthSpec from: (n child: "auth")]
+        ]
+        ifFalse: [nil]
+      )

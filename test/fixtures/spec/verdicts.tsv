@@ -1,0 +1,57 @@
+# The expected verdict on every sample file, one per line, tab-separated:
+#   file, relative to samples/
+#   what the spec's JSON Schema says: valid or invalid
+#   what ofs says: ok, or its errors as "field:rule", in order
+#   why the two disagree, or - when they agree
+# Checked by test/spec_verdicts_test.bt (ofs) and scripts/cross_check.py (the schemas).
+docs/automations/ready-issue-intake/automation.md	valid	ok	-
+docs/benchmarks/implementation-bench/suite.yaml	valid	ok	-
+docs/benchmarks/implementation-bench/tasks/fix-webhook-idempotency.yaml	valid	ok	-
+docs/factory.yaml	valid	ok	-
+docs/runners/linux-standard.yaml	valid	ok	-
+docs/scorers/code-quality/scorer.md	valid	ok	-
+docs/webhooks/sentry.yaml	valid	ok	-
+docs/workers/implementer/worker.md	valid	ok	-
+docs-readme/factory.yaml	valid	ok	-
+docs-hooks/factory.yaml	valid	hooks:unsupported	hooks are rejected for now
+docs-shared/factory.yaml	valid	blueprint.stages.engineering.extends:unsupported	extends is rejected for now
+docs-shared/workers/task-worker/worker.md	valid	extends:unsupported	extends is rejected for now
+unsupported/automations/shared/automation.md	valid	extends:unsupported	extends is rejected for now
+unsupported/automations/warp-worker/automation.md	valid	worker:unsupported	Warp-hosted components are rejected
+unsupported/benchmarks/hosted/suite.yaml	valid	worker:unsupported	Warp-hosted components are rejected
+unsupported/factory.yaml	valid	hooks:unsupported; networkPolicy:unsupported; extends:unsupported; workerDefaults.hooks:unsupported; blueprint.extends:unsupported	hooks, networkPolicy and extends are rejected for now
+unsupported/imports/platform.yaml	valid	source:unsupported	Git imports are rejected for now
+unsupported/runners/mac.yaml	valid	platform.os:unsupported	macOS runners are rejected for now
+unsupported/runners/shared.yaml	valid	extends:unsupported	extends is rejected for now
+unsupported/runners/windows.yaml	valid	platform.os:unsupported	Windows runners are rejected for now
+unsupported/scorers/shared/scorer.md	valid	extends:unsupported	extends is rejected for now
+unsupported/scorers/warp-worker/scorer.md	valid	workers[0]:unsupported	Warp-hosted components are rejected
+unsupported/workers/hooked/worker.md	valid	hooks:unsupported; networkPolicy:unsupported	hooks and networkPolicy are rejected for now
+unsupported/workers/hosted/worker.md	valid	extends:unsupported	extends is rejected for now
+unsupported/workers/shared/worker.md	valid	extends:unsupported	extends is rejected for now
+unsupported/workers/warp-runner/worker.md	valid	spawnableBy[0]:unsupported; runner:unsupported	Warp-hosted components are rejected
+unsupported-stage/factory.yaml	valid	blueprint.worker:unsupported; blueprint.stages.build.extends:unsupported; blueprint.stages.check.worker:unsupported	extends and Warp-hosted components are rejected
+cleared/automations/merge/automation.md	valid	ok	-
+cleared/factory.yaml	valid	ok	-
+cleared/runners/default.yaml	valid	ok	-
+cleared/workers/lead/worker.md	valid	ok	-
+cleared/workers/quiet/worker.md	valid	ok	-
+broken/automations/bad/automation.md	invalid	worker:exclusive; model:exclusive; enabled:type; triggers[0].schedule:required; triggers[1].schedule.cron:format; triggers[2].event:required; triggers[2].schedule:exclusive	-
+broken/automations/empty/automation.md	invalid	triggers:range	-
+broken/automations/none/automation.md	invalid	triggers:required	-
+broken/benchmarks/bad/suite.yaml	invalid	scopeMode:exclusive; scopeMode:enum; configurations[0].workers[0]:required; configurations[0].workers[1].harness:exclusive; configurations[0].workers[1].harness.reasoningLevel:unknown_field; tasks[1]:duplicate	-
+broken/benchmarks/bad/tasks/t.yaml	invalid	successCriteria:required; tags[0]:type; startingRepoRefs[0]:format; startingRepoRefs[1].repo:format; startingRepoRefs[1].ref:format	-
+broken/factory.yaml	invalid	colour:unknown_field; name:required; agentDefaults:exclusive; schemaVersion:enum; repositories[0].name:required; repositories[1].deferred:type; repositories[2].deferred:type; repositories[2]:duplicate; secrets[1]:duplicate; mcpServers.both.url:exclusive; mcpServers["my.server"].url:format; mcpServers.neither:required; mcpServers.stray.args:exclusive; cloudProviders.gcp.workloadIdentityFederationPoolId:required; cloudProviders.gcp.workloadIdentityFederationProviderId:required; cloudProviders.gcp.projectNumber:type; integrations[1].type:type; workerDefaults.harness:exclusive; workerDefaults.harness.model:required; scorerDefaults.harness:unknown_field	-
+broken/imports/bad.yaml	invalid	stages:unknown_field; source:unsupported; source.owner:format; source.ref:format; path:format; bundles[0]:format; workers.include:range; routers.include[0]:format	-
+broken/runners/bad.yaml	invalid	os:unknown_field; platform.linux:required; platform.mac:exclusive; instanceShape.vcpus:range; instanceShape.memoryGb:type; capabilities.computerUse:type; platform.arch:enum	-
+broken/runners/none.yaml	invalid	platform:required	-
+broken/runners/other-os.yaml	invalid	platform.os:enum	-
+broken/scorers/bad/scorer.md	invalid	stages:exclusive; stages:range; output:enum; labels:range; labels[0].score:range; passingScore:type; samplingRate:range	-
+broken/scorers/none/scorer.md	invalid	name:required; labels:required; passingScore:required; :required	-
+broken/webhooks/bad.yaml	invalid	secretName:required; signatureScheme:exclusive; authMode:enum; enabled:type	-
+broken/webhooks/unsigned.yaml	invalid	signatureScheme:required	-
+broken/workers/auth/worker.md	invalid	harness.auth.secretName:exclusive; harness.type:type	-
+broken/workers/auth2/worker.md	invalid	harness.auth.secretName:required	-
+broken/workers/bad/worker.md	invalid	name:unknown_field; params:exclusive; description:type; workerRole:enum; spawnableBy[1]:duplicate; harness:exclusive; model:type; harness:required; requiredRepos[0].deferred:unknown_field	-
+broken-blueprint/factory.yaml	invalid	blueprint.params:exclusive; blueprint.start.to:range; blueprint.stages["a/b"]:format; blueprint.stages.both.stages:exclusive; blueprint.stages.both.stages:range; blueprint.stages.empty:required; blueprint.stages.end:format; blueprint.stages.nested.start:required; blueprint.stages.nested.to[0].when:required; blueprint.stages.nested.stages.leaf.worker:required; blueprint.stages.nested.stages.leaf.prompt.path:unknown_field; blueprint.stages.nested.stages.leaf.prompt.file:required; blueprint.stages.nested.stages.leaf.gates.ok.outputs:required; blueprint.stages.nested.stages.leaf.to:type	-
+non-string-keys/factory.yaml	valid	workerDefaults.mcpServers.tool.env[8080]:type	JSON has only string keys, so the validator turns 8080 into a string; ofs asks for quotes

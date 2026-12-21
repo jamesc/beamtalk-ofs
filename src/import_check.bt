@@ -1,0 +1,84 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ImportCheck — the rules for `imports/<alias>.yaml`.
+///
+/// Importing shared components from Git is not supported yet, so a well-formed
+/// import is still one `#unsupported` error. There is no typed value for it:
+/// a factory with an import never decodes.
+Object subclass: ImportCheck
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    selectors := #(
+      "blueprints", "workers", "settings", "runners", "automations", "scorers", "routers"
+    )
+    #(
+      n allow: #("source", "path", "bundles", "skills") ++ selectors,
+      n require: #("source"),
+      n fail: "source" rule: #unsupported message: "imports from Git are not supported yet",
+      n at: "source" check: [:v | self checkSource: v],
+      n
+        at: "path"
+        check: [:v |
+          v matching: [:s | SpecPattern isImportPath: s] form: "a relative path without `..`"
+        ],
+      n at: "bundles" check: [:v | v uniqueList: [:i | self checkBundle: i] min: 1],
+      selectors flatMap: [:k |
+        n at: k check: [:v | self checkSelector: v entries: [:i | self checkName: i]]
+      ],
+      n at: "skills" check: [:v | self checkSelector: v entries: [:i | i nonBlank]]
+    ) flatten
+
+  class checkBundle: n :: SpecNode -> List(ValidationError) =>
+    n matching: [:s | SpecPattern isPlainName: s] form: "a bundle name without spaces"
+
+  class checkName: n :: SpecNode -> List(ValidationError) =>
+    n matching: [:s | SpecPattern isSelector: s] form: "a component name without `/` or `:`"
+
+  class checkSource: node :: SpecNode -> List(ValidationError) =>
+    node value match: [
+      _ :: String ->
+        node matching: [:s | SpecPattern isImportSource: s] form: "[<host>:]<owner>/<repo>[@<ref>]";
+      _ :: Dictionary -> self checkMapping: node;
+      _ -> node fail: #type message: "must be a string or a mapping"
+    ]
+
+  class checkMapping: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: #("owner", "repo", "codeForge", "ref"),
+      n require: #("owner", "repo"),
+      n
+        at: "owner"
+        check: [:v |
+          v matching: [:s | SpecPattern isImportOwner: s] form: "an owner without `@` or `:`"
+        ],
+      n
+        at: "repo"
+        check: [:v |
+          v
+            matching: [:s | SpecPattern isImportRepo: s]
+            form: "a repository name without `/`, `@` or `:`"
+        ],
+      n at: "codeForge" check: [:v | v nullableNonBlank],
+      n
+        at: "ref"
+        check: [:v |
+          v value isNil
+            ifTrue: [#()]
+            ifFalse: [
+              v
+                matching: [:s | SpecPattern isImportRef: s]
+                form: "a branch, a tag or a 40-digit commit SHA"
+            ]
+        ]
+    ) flatten
+
+  class checkSelector: node :: SpecNode entries: block -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("include", "exclude"),
+        n require: #("include"),
+        n at: "include" check: [:v | v list: block min: 1],
+        n at: "exclude" check: [:v | v list: block]
+      ) flatten
+    ]

@@ -1,0 +1,60 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// TriggerSpec — an event that starts an automation.
+///
+/// `ofs` does not know which providers and events exist: any well-formed name
+/// is accepted, and the runtime checks it against the providers it has.
+/// `filter` is as written, since its keys belong to the provider. `cron` (UTC)
+/// is set exactly when the provider is `schedule` and the event `cron_fired`;
+/// `scheduleName` is optional then.
+Value subclass: TriggerSpec
+  field: provider :: String = ""
+  field: event :: String = ""
+  field: filter :: Dictionary = #{}
+  field: cron :: String | Nil = nil
+  field: scheduleName :: String | Nil = nil
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      scheduled := (n get: "provider") =:= "schedule" and: [(n get: "event") =:= "cron_fired"]
+      #(
+        n allow: #("provider", "event", "filter", "schedule"),
+        n require: #("provider", "event"),
+        scheduled
+          ifTrue: [n require: #("schedule")]
+          ifFalse: [
+            n
+              forbid: #("schedule")
+              because: "only allowed for provider `schedule`, event `cron_fired`"
+          ],
+        n at: "provider" check: [:v | v nonBlank],
+        n at: "event" check: [:v | v nonBlank],
+        n at: "filter" check: [:v | v mapping: [:_m | #()]],
+        n at: "schedule" check: [:v | self checkSchedule: v]
+      ) flatten
+    ]
+
+  class checkSchedule: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("name", "cron"),
+        n require: #("cron"),
+        n at: "name" check: [:v | v nullableText],
+        n
+          at: "cron"
+          check: [:v |
+            v
+              matching: [:s | SpecPattern isCron: s]
+              form: "a five-field cron expression or a descriptor such as @daily"
+          ]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> TriggerSpec =>
+    TriggerSpec
+      provider: (n get: "provider")
+      event: (n get: "event")
+      filter: (n get: "filter" ifAbsent: #{})
+      cron: (n build: "schedule" with: [:s | s get: "cron"])
+      scheduleName: (n build: "schedule" with: [:s | s get: "name"])

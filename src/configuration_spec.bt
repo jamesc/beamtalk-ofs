@@ -1,0 +1,24 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ConfigurationSpec — a benchmark variant: which workers run on which model
+/// or harness.
+Value subclass: ConfigurationSpec
+  field: name :: String = ""
+  field: workers :: List(WorkerOverrideSpec) = #()
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("name", "workers"),
+        n require: #("name"),
+        n at: "name" check: [:v | v nonBlank],
+        n at: "workers" check: [:v | v list: [:i | WorkerOverrideSpec check: i]]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> ConfigurationSpec =>
+    workers := (n has: "workers") ifTrue: [(n child: "workers") items] ifFalse: [#()]
+    ConfigurationSpec
+      name: (n get: "name")
+      workers: (workers collect: [:w | WorkerOverrideSpec from: w])

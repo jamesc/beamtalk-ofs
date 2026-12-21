@@ -1,0 +1,66 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// McpServerSpec — one MCP server: a `command` (stdio) or a `url` (HTTP).
+///
+/// Exactly one of `command` and `url` is set. `args` and `env` go with a
+/// command, `headers` with a URL.
+Value subclass: McpServerSpec
+  field: command :: String | Nil = nil
+  field: args :: List(String) = #()
+  field: env :: Dictionary(String, String) = #{}
+  field: url :: String | Nil = nil
+  field: headers :: Dictionary(String, String) = #{}
+
+  /// The rules for an `mcpServers` map.
+  class checkMap: node :: SpecNode -> List(ValidationError) =>
+    node entries: [:name :n |
+      blank := (SpecPattern isNonBlank: name)
+        ifTrue: [#()]
+        ifFalse: [n fail: #format message: "server name must not be empty"]
+      blank ++ (self check: n)
+    ]
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("command", "args", "env", "url", "headers"),
+        n exactlyOne: #("command", "url"),
+        (n has: "command")
+          ifTrue: [#()]
+          ifFalse: [n forbid: #("args", "env") because: "only allowed with `command`"],
+        (n has: "url")
+          ifTrue: [#()]
+          ifFalse: [n forbid: #("headers") because: "only allowed with `url`"],
+        n at: "command" check: [:v | v nonBlank],
+        n at: "args" check: [:v | v list: [:i | i text]],
+        n at: "env" check: [:v | v textMap],
+        n
+          at: "url"
+          check: [:v |
+            v matching: [:s | SpecPattern isHttpUrl: s] form: "an absolute http or https URL"
+          ],
+        n at: "headers" check: [:v | v textMap]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> McpServerSpec =>
+    McpServerSpec
+      command: (n get: "command")
+      args: (n get: "args" ifAbsent: #())
+      env: (n get: "env" ifAbsent: #{})
+      url: (n get: "url")
+      headers: (n get: "headers" ifAbsent: #{})
+
+  /// The `mcpServers` of a mapping, or nil when the field is absent.
+  class mapFrom: n :: SpecNode -> Dictionary(String, McpServerSpec) | Nil =>
+    n
+      build: "mcpServers"
+      with: [:m |
+        m entries
+          inject: #{}
+          into: [:acc :entry |
+            #[name, server] := entry
+            acc at: name put: (McpServerSpec from: server)
+          ]
+      ]

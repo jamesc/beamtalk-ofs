@@ -75,3 +75,11 @@ TestCase subclass: YamlFileTest
     errs := self parse: "a: 1\nb: !foo x\n"
     self assert: errs first line equals: 2
     self deny: errs first message =:= "invalid YAML"
+
+  testFinalNewlineNotDoubled =>
+    parsed := YamlFile parse: "a: |+\n  x\n" path: "f.yaml" lineOffset: 0 allowEmpty: false
+    self assert: (parsed unwrap at: "a") equals: "x\n"
+
+  testMissingFinalNewlineAdded =>
+    parsed := YamlFile parse: "a: |+\n  x" path: "f.yaml" lineOffset: 0 allowEmpty: false
+    self assert: (parsed unwrap at: "a") equals: "x\n"

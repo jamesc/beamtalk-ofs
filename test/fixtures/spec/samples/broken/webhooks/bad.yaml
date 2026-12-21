@@ -1,0 +1,3 @@
+authMode: basic
+signatureScheme: github
+enabled: 1

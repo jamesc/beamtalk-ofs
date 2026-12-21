@@ -1,0 +1,6 @@
+os: linux
+instanceShape: {vcpus: 0, memoryGb: 1.5}
+capabilities: {computerUse: 1}
+platform:
+  arch: arm
+  mac: {}

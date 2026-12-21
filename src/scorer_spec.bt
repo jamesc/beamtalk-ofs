@@ -1,0 +1,62 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ScorerSpec — a decoded `scorers/<slug>/scorer.md`.
+///
+/// It scores the runs of `workers`, or of `stages`, or whole tasks when both
+/// are nil. `rubric` is the Markdown body.
+Value subclass: ScorerSpec
+  field: path :: String = ""
+  field: slug :: String = ""
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: workers :: List(String) | Nil = nil
+  field: stages :: List(String) | Nil = nil
+  field: labels :: List(LabelSpec) = #()
+  field: passingScore :: Number = 0
+  field: samplingRate :: Number = 100
+  field: settings :: SettingsSpec = SettingsSpec new
+  field: rubric :: String = ""
+
+  class fields -> List(String) =>
+    #(
+      "extends", "name", "description", "workers", "stages", "scopeMode", "output", "labels",
+      "passingScore", "samplingRate", "model", "runner", "secrets", "mcpServers"
+    )
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    targets := #("workers", "stages", "scopeMode")
+    #(
+      n allow: self fields,
+      n require: #("name"),
+      (n has: "extends")
+        ifTrue: [n atMostOne: targets]
+        ifFalse: [(n require: #("labels", "passingScore")) ++ (n exactlyOne: targets)],
+      n at: "extends" check: [:v | v noExtends],
+      n at: "name" check: [:v | v nonBlank],
+      n at: "description" check: [:v | v nullableText],
+      n at: "workers" check: [:v | v uniqueList: [:i | i workerRef] min: 1],
+      n at: "stages" check: [:v | v uniqueList: [:i | i nonBlank] min: 1],
+      n at: "scopeMode" check: [:v | v oneOf: #("task")],
+      n at: "output" check: [:v | v oneOf: #("classification")],
+      n at: "labels" check: [:v | v list: [:i | LabelSpec check: i] min: 2],
+      n at: "passingScore" check: [:v | v numberFrom: 0 to: 1],
+      n at: "samplingRate" check: [:v | v numberFrom: 0 to: 100],
+      n at: "model" check: [:v | v nonBlank],
+      SettingsSpec checkShared: n
+    ) flatten
+
+  class from: n :: SpecNode resource: r :: Resource -> ScorerSpec =>
+    ScorerSpec new: #{
+      #path => r path,
+      #slug => r name,
+      #name => n get: "name",
+      #description => n get: "description",
+      #workers => n get: "workers",
+      #stages => n get: "stages",
+      #labels => (n child: "labels") items collect: [:i | LabelSpec from: i],
+      #passingScore => n get: "passingScore",
+      #samplingRate => n get: "samplingRate" ifAbsent: 100,
+      #settings => SettingsSpec from: n,
+      #rubric => r body ifNil: [""]
+    }

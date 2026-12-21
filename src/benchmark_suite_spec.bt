@@ -1,0 +1,66 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// BenchmarkSuiteSpec — a decoded `benchmarks/<slug>/suite.yaml`.
+///
+/// It benchmarks `worker`, or `stage`, or whole tasks when both are nil.
+/// `tasks` holds task slugs. `scorerRunner` and `scorerModel` are the
+/// overrides in `correctnessScorer`.
+Value subclass: BenchmarkSuiteSpec
+  field: path :: String = ""
+  field: slug :: String = ""
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: worker :: String | Nil = nil
+  field: stage :: String | Nil = nil
+  field: scorerRunner :: String | Nil = nil
+  field: scorerModel :: String | Nil = nil
+  field: configurations :: List(ConfigurationSpec) = #()
+  field: tasks :: List(String) = #()
+
+  class fields -> List(String) =>
+    #(
+      "name", "description", "worker", "stage", "scopeMode", "correctnessScorer", "configurations",
+      "tasks"
+    )
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: self fields,
+      n require: #("name"),
+      n exactlyOne: #("worker", "stage", "scopeMode"),
+      n at: "name" check: [:v | v nonBlank],
+      n at: "description" check: [:v | v nullableText],
+      n at: "worker" check: [:v | v workerRef],
+      n at: "stage" check: [:v | v nonBlank],
+      n at: "scopeMode" check: [:v | v oneOf: #("task")],
+      n at: "correctnessScorer" check: [:v | self checkScorer: v],
+      n at: "configurations" check: [:v | v list: [:i | ConfigurationSpec check: i] min: 1],
+      n at: "tasks" check: [:v | v uniqueList: [:i | i nonBlank]]
+    ) flatten
+
+  class checkScorer: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("runner", "model"),
+        n at: "runner" check: [:v | v nonBlank ++ v notWarp],
+        n at: "model" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode resource: r :: Resource -> BenchmarkSuiteSpec =>
+    configurations := (n has: "configurations")
+      ifTrue: [(n child: "configurations") items]
+      ifFalse: [#()]
+    BenchmarkSuiteSpec new: #{
+      #path => r path,
+      #slug => r name,
+      #name => n get: "name",
+      #description => n get: "description",
+      #worker => n get: "worker",
+      #stage => n get: "stage",
+      #scorerRunner => n build: "correctnessScorer" with: [:s | s get: "runner"],
+      #scorerModel => n build: "correctnessScorer" with: [:s | s get: "model"],
+      #configurations => configurations collect: [:c | ConfigurationSpec from: c],
+      #tasks => n get: "tasks" ifAbsent: #()
+    }

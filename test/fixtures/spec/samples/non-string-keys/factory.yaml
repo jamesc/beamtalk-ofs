@@ -1,0 +1,9 @@
+schemaVersion: "0.2.0"
+name: demo
+repositories:
+  - owner: acme
+    name: app
+workerDefaults:
+  model: m
+  mcpServers:
+    tool: {command: x, env: {8080: open}}

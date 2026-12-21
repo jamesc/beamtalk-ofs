@@ -1,0 +1,6 @@
+source: {owner: "a@b", repo: app, ref: "x y"}
+path: ../up
+bundles: ["a b"]
+workers: {include: []}
+routers: {include: [a/b]}
+stages: {}

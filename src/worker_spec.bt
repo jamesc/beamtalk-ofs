@@ -1,0 +1,66 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// WorkerSpec — a decoded `workers/<name>/worker.md`.
+///
+/// `spawnableBy` is nil when omitted (the foreman may spawn it) and `#()` when
+/// no worker may. `prompt` is the Markdown body.
+Value subclass: WorkerSpec
+  field: path :: String = ""
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: role :: Symbol = #custom
+  field: spawnableBy :: List(String) | Nil = nil
+  field: settings :: SettingsSpec = SettingsSpec new
+  field: requiredRepos :: List(RepositorySpec) = #()
+  field: prompt :: String = ""
+
+  /// Each `workerRole` and its symbol.
+  class roles -> Dictionary(String, Symbol) =>
+    #{
+      "foreman" => #foreman,
+      "triage" => #triage,
+      "spec" => #spec,
+      "implement" => #implement,
+      "review" => #review,
+      "verify" => #verify,
+      "custom" => #custom
+    }
+
+  class fields -> List(String) =>
+    #(
+      "extends", "params", "description", "workerRole", "spawnableBy", "model", "harness", "runner",
+      "secrets", "mcpServers", "requiredRepos", "hooks", "networkPolicy"
+    )
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: self fields,
+      (n has: "extends")
+        ifTrue: [#()]
+        ifFalse: [n forbid: #("params") because: "only allowed with `extends`"],
+      n at: "extends" check: [:v | v noExtends],
+      n at: "description" check: [:v | v nullableText],
+      n at: "workerRole" check: [:v | self checkRole: v],
+      n at: "spawnableBy" check: [:v | v uniqueList: [:i | i workerRef]],
+      SettingsSpec checkOverrides: n,
+      n at: "requiredRepos" check: [:v | v list: [:i | RepositorySpec checkRef: i]],
+      n at: "hooks" check: [:v | v noHooks],
+      n at: "networkPolicy" check: [:v | v noNetworkPolicy]
+    ) flatten
+
+  /// Null means the default role.
+  class checkRole: v :: SpecNode -> List(ValidationError) =>
+    v value isNil ifTrue: [#()] ifFalse: [v oneOf: self roles keys]
+
+  class from: n :: SpecNode resource: r :: Resource -> WorkerSpec =>
+    WorkerSpec new: #{
+      #path => r path,
+      #name => r name,
+      #description => n get: "description",
+      #role => self roles at: (n get: "workerRole") ifAbsent: [#custom],
+      #spawnableBy => n get: "spawnableBy",
+      #settings => SettingsSpec from: n,
+      #requiredRepos => RepositorySpec listFrom: n at: "requiredRepos",
+      #prompt => r body ifNil: [""]
+    }

@@ -1,0 +1,17 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FactoryDefinition — every file of a factory tree, decoded.
+///
+/// Each file is valid on its own. References between files have not been
+/// checked, and settings have not been inherited.
+Value subclass: FactoryDefinition
+  field: root :: String = ""
+  field: factory :: FactorySpec = FactorySpec new
+  field: workers :: List(WorkerSpec) = #()
+  field: automations :: List(AutomationSpec) = #()
+  field: runners :: List(RunnerSpec) = #()
+  field: webhooks :: List(WebhookSpec) = #()
+  field: scorers :: List(ScorerSpec) = #()
+  field: suites :: List(BenchmarkSuiteSpec) = #()
+  field: tasks :: List(BenchmarkTaskSpec) = #()

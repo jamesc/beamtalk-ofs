@@ -12,6 +12,11 @@ build:
 test:
     beamtalk test
 
+# Compare the recorded sample verdicts with the spec's own JSON Schemas
+# (needs check-jsonschema: pipx install check-jsonschema)
+cross-check:
+    python3 scripts/cross_check.py
+
 # Check formatting
 fmt:
     beamtalk fmt-check

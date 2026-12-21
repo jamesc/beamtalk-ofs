@@ -1,0 +1,19 @@
+schemaVersion: "0.2.0"
+name: demo
+repositories:
+  - owner: acme
+    name: app
+workerDefaults:
+  model: m
+blueprint:
+  worker: warp/core/lead
+  start:
+    to: build
+  stages:
+    build:
+      extends: platform/build
+      to: check
+    check:
+      worker: warp/core/checker
+      prompt: Check it.
+      to: end

@@ -1,0 +1,9 @@
+name: Bad
+worker: a
+scopeMode: all
+configurations:
+  - name: c
+    workers:
+      - {worker: a}
+      - {worker: a, model: m, harness: {type: t, model: m, reasoningLevel: high}}
+tasks: [t, t]

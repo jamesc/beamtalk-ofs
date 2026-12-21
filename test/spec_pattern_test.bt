@@ -1,0 +1,37 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+TestCase subclass: SpecPatternTest
+
+  sha => "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+  testNonBlankKnowsUnicodeSpaces =>
+    #("", " \t\n", String fromCodePoint: 160, String fromCodePoint: 65279)
+      do: [:s | self deny: (SpecPattern isNonBlank: s)]
+    self assert: (SpecPattern isNonBlank: " x ") equals: true
+
+  testCron =>
+    #("0 3 * * *", " @daily ", "@every 1h")
+      do: [:s | self assert: (SpecPattern isCron: s) equals: true]
+    #("daily", "* * * *", "* * * * * *", "@every", "@sometimes")
+      do: [:s | self deny: (SpecPattern isCron: s)]
+
+  testFinalNewlineIsNotIgnored =>
+    self assert: (SpecPattern isCommitSha: self sha) equals: true
+    self deny: (SpecPattern isCommitSha: self sha ++ "\n")
+    self deny: (SpecPattern isRepoName: "app\n")
+
+  testRepoPin =>
+    self assert: (SpecPattern isRepoPin: "gitlab.com:a/b/c@{self sha}") equals: true
+    self deny: (SpecPattern isRepoPin: "a/b@{self sha}")
+    self deny: (SpecPattern isRepoPin: "github.com:a/b@main")
+
+  testImportSource =>
+    #("acme/shared", "github.com:acme/shared@v1.4.0", "org/team/shared@{self sha}")
+      do: [:s | self assert: (SpecPattern isImportSource: s) equals: true]
+    #("shared", "acme/shared@", "acme/shared@{"a" repeat: 64}", "a:b:c/d")
+      do: [:s | self deny: (SpecPattern isImportSource: s)]
+
+  testImportPath =>
+    self assert: (SpecPattern isImportPath: "shared/..name") equals: true
+    #("", "/abs", "a/../b", "..", "a\\b", "c:d") do: [:s | self deny: (SpecPattern isImportPath: s)]

@@ -1,0 +1,7 @@
+setupCommands: [null, make]
+instanceShape:
+  vcpus: 2.0
+  memoryGb: 4
+platform:
+  linux:
+    dockerImage: debian:13

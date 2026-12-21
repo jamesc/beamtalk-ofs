@@ -1,0 +1,27 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// WorkerOverrideSpec — the model or the harness, never both, that a benchmark
+/// configuration gives a worker.
+Value subclass: WorkerOverrideSpec
+  field: worker :: String = ""
+  field: model :: String | Nil = nil
+  field: harness :: HarnessSpec | Nil = nil
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("worker", "model", "harness"),
+        n require: #("worker"),
+        n exactlyOne: #("model", "harness"),
+        n at: "worker" check: [:v | v workerRef],
+        n at: "model" check: [:v | v nonBlank],
+        n at: "harness" check: [:v | HarnessSpec checkBenchmark: v]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> WorkerOverrideSpec =>
+    WorkerOverrideSpec
+      worker: (n get: "worker")
+      model: (n get: "model")
+      harness: (n build: "harness" with: [:h | HarnessSpec from: h])

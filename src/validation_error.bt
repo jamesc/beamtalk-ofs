@@ -1,0 +1,35 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ValidationError — one broken field rule in a loaded factory file.
+///
+/// `path` is the file, relative to the factory root. `field` is the place
+/// within the file, e.g. `harness.type`, `triggers[0].event` or
+/// `mcpServers["my.server"].url`; it is empty for the file as a whole. A list
+/// index is 0-based. `rule` is one of:
+///
+/// | Rule | Meaning |
+/// |---|---|
+/// | `#required` | a required field is missing |
+/// | `#unknown_field` | the spec has no such field |
+/// | `#type` | the value has the wrong type (a blank string counts) |
+/// | `#enum` | the value is not one of the allowed values |
+/// | `#format` | the string does not have the required form |
+/// | `#range` | the number, or the length of the list, is out of range |
+/// | `#duplicate` | a list that must be unique repeats an entry |
+/// | `#exclusive` | the field cannot be used here, given the other fields |
+/// | `#unsupported` | valid in the spec, but not supported by `ofs` yet |
+/// | `#unknown_file` | a file under `benchmarks/` that the spec does not define |
+///
+/// Messages never repeat the offending value, which may be a secret.
+Value subclass: ValidationError
+  field: path :: String = ""
+  field: field :: String = ""
+  field: rule :: Symbol = #type
+  field: message :: String = ""
+
+  /// "path: field: message", or "path: message" for the file as a whole.
+  describe -> String =>
+    self.field isEmpty
+      ifTrue: ["{self.path}: {self.message}"]
+      ifFalse: ["{self.path}: {self.field}: {self.message}"]

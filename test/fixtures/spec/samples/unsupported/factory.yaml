@@ -1,0 +1,20 @@
+schemaVersion: "0.2.0"
+name: demo
+repositories:
+  - owner: acme
+    name: app
+extends: platform/base
+networkPolicy: {}
+hooks:
+  - format: cursor
+    path: /opt/hooks
+workerDefaults:
+  model: m
+  hooks:
+    - format: cursor
+      path: /opt/hooks
+blueprint:
+  extends: warp/core@^1
+  params:
+    triage:
+      depth: high

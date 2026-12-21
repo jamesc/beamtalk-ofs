@@ -1,0 +1,78 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FactorySpec — a decoded `factory.yaml`.
+///
+/// `defaults` is `workerDefaults`, or its deprecated alias `agentDefaults`.
+/// `integrations` holds the `type` of each entry. `path` is the file's path.
+Value subclass: FactorySpec
+  field: path :: String = "factory.yaml"
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: codeForges :: List(String) = #()
+  field: repositories :: List(RepositorySpec) = #()
+  field: secrets :: List(String) = #()
+  field: mcpServers :: Dictionary(String, McpServerSpec) = #{}
+  field: integrations :: List(String) = #()
+  field: cloudProviders :: CloudProvidersSpec | Nil = nil
+  field: defaults :: SettingsSpec = SettingsSpec new
+  field: scorerDefaults :: SettingsSpec = SettingsSpec new
+  field: blueprint :: ScopeSpec | Nil = nil
+
+  /// The spec version this library reads.
+  class schemaVersion -> String => "0.2.0"
+
+  class fields -> List(String) =>
+    #(
+      "schemaVersion", "name", "description", "codeForges", "repositories", "secrets", "mcpServers",
+      "hooks", "networkPolicy", "cloudProviders", "integrations", "extends", "workerDefaults",
+      "agentDefaults", "scorerDefaults", "blueprint"
+    )
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: self fields,
+      n require: #("schemaVersion", "name", "repositories"),
+      (n has: "extends")
+        ifTrue: [n atMostOne: #("workerDefaults", "agentDefaults")]
+        ifFalse: [n exactlyOne: #("workerDefaults", "agentDefaults")],
+      n at: "schemaVersion" check: [:v | v oneOf: #(self schemaVersion)],
+      n at: "name" check: [:v | v nonBlank],
+      n at: "description" check: [:v | v nullableText],
+      n at: "codeForges" check: [:v | v uniqueList: [:i | i nonBlank]],
+      n at: "repositories" check: [:v | v uniqueList: [:i | RepositorySpec check: i]],
+      n at: "secrets" check: [:v | v uniqueList: [:i | i nonBlank]],
+      n at: "mcpServers" check: [:v | McpServerSpec checkMap: v],
+      n at: "hooks" check: [:v | v noHooks],
+      n at: "networkPolicy" check: [:v | v noNetworkPolicy],
+      n at: "cloudProviders" check: [:v | CloudProvidersSpec check: v],
+      n at: "integrations" check: [:v | v uniqueList: [:i | self checkIntegration: i]],
+      n at: "extends" check: [:v | v noExtends],
+      n at: "workerDefaults" check: [:v | SettingsSpec checkWorkerDefaults: v],
+      n at: "agentDefaults" check: [:v | SettingsSpec checkWorkerDefaults: v],
+      n at: "scorerDefaults" check: [:v | SettingsSpec checkScorerDefaults: v],
+      n at: "blueprint" check: [:v | ScopeSpec checkBlueprint: v]
+    ) flatten
+
+  class checkIntegration: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(n allow: #("type"), n require: #("type"), n at: "type" check: [:v | v nonBlank]) flatten
+    ]
+
+  class from: n :: SpecNode -> FactorySpec =>
+    defaultsKey := (n has: "workerDefaults") ifTrue: ["workerDefaults"] ifFalse: ["agentDefaults"]
+    FactorySpec new: #{
+      #path => n path,
+      #name => n get: "name",
+      #description => n get: "description",
+      #codeForges => n get: "codeForges" ifAbsent: #(),
+      #repositories => RepositorySpec listFrom: n at: "repositories",
+      #secrets => n get: "secrets" ifAbsent: #(),
+      #mcpServers => (McpServerSpec mapFrom: n) ifNil: [#{}],
+      #integrations => (n get: "integrations" ifAbsent: #()) collect: [:i | i at: "type"],
+      #cloudProviders => n build: "cloudProviders" with: [:c | CloudProvidersSpec from: c],
+      #defaults => SettingsSpec from: (n child: defaultsKey),
+      #scorerDefaults => (n build: "scorerDefaults" with: [:s | SettingsSpec from: s])
+        ifNil: [SettingsSpec new],
+      #blueprint => n build: "blueprint" with: [:b | ScopeSpec from: b]
+    }

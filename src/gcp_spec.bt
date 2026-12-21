@@ -1,0 +1,29 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// GcpSpec — a Google Cloud workload identity federation provider.
+Value subclass: GcpSpec
+  field: projectNumber :: String = ""
+  field: poolId :: String = ""
+  field: providerId :: String = ""
+  field: serviceAccountEmail :: String | Nil = nil
+
+  class required -> List(String) =>
+    #("projectNumber", "workloadIdentityFederationPoolId", "workloadIdentityFederationProviderId")
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    known := self required ++ #("serviceAccountEmail")
+    node mapping: [:n |
+      #(
+        n allow: known,
+        n require: self required,
+        known flatMap: [:k | n at: k check: [:v | v nonBlank]]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> GcpSpec =>
+    GcpSpec
+      projectNumber: (n get: "projectNumber")
+      poolId: (n get: "workloadIdentityFederationPoolId")
+      providerId: (n get: "workloadIdentityFederationProviderId")
+      serviceAccountEmail: (n get: "serviceAccountEmail")

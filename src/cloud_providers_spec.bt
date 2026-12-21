@@ -1,0 +1,30 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// CloudProvidersSpec — cloud identities federated to worker runs.
+Value subclass: CloudProvidersSpec
+  field: gcp :: GcpSpec | Nil = nil
+  field: awsRoleArn :: String | Nil = nil
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("gcp", "aws"),
+        n at: "gcp" check: [:v | GcpSpec check: v],
+        n at: "aws" check: [:v | self checkAws: v]
+      ) flatten
+    ]
+
+  class checkAws: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("roleArn"),
+        n require: #("roleArn"),
+        n at: "roleArn" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> CloudProvidersSpec =>
+    CloudProvidersSpec
+      gcp: (n build: "gcp" with: [:g | GcpSpec from: g])
+      awsRoleArn: (n build: "aws" with: [:a | a get: "roleArn"])

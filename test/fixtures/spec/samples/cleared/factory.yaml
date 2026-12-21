@@ -1,0 +1,14 @@
+schemaVersion: "0.2.0"
+name: demo
+repositories:
+  - owner: acme
+    name: app
+networkPolicy: null
+hooks: []
+workerDefaults:
+  harness:
+    type: duo
+    model: ""
+  hooks: []
+x-warp:
+  anything: true
