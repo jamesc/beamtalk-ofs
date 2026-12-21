@@ -10,6 +10,9 @@
   example is appended to the factory example, and `hooks` is left out, except in
   `docs-hooks/`, which keeps it.
 - The other `samples/` are written for `ofs`: `cleared/` is valid,
-  `unsupported*/` is valid in the spec but rejected by `ofs` for now, and
-  `broken*/` is invalid.
+  `unsupported*/` is valid in the spec but rejected by `ofs` for now,
+  `non-string-keys/` has mapping keys that JSON cannot express, and `broken*/`
+  is invalid.
 - `verdicts.tsv` is the expected verdict on every sample.
+- `rules.tsv` has small files, one per line, that each break one rule or sit
+  just inside it, with the errors `ofs` reports. When you add a rule, add a line.

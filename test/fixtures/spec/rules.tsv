@@ -1,0 +1,678 @@
+# One small file per rule: kind, the errors ofs reports, and the file, on one
+# line and tab-separated. Errors are "field:rule" separated by "; ", in any
+# order, or ok. The file is JSON, which is also YAML.
+# test/rule_cases_test.bt holds ofs to this table. scripts/cross_check.py holds
+# the spec's schemas to it: they must reject a file exactly when it has an error
+# other than :unsupported.
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
+worker	ok	{}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}]}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}}}
+webhook	ok	{"secretName": "S"}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+benchmark-suite	ok	{"name": "n", "worker": "w"}
+benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s"}
+import	source:unsupported	{"source": "acme/shared"}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "x-extra": {"any": [1]}}
+worker	ok	{"x-extra": {"any": [1]}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "x-extra": {"any": [1]}}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}}, "x-extra": {"any": [1]}}
+webhook	ok	{"secretName": "S", "x-extra": {"any": [1]}}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "x-extra": {"any": [1]}}
+benchmark-suite	ok	{"name": "n", "worker": "w", "x-extra": {"any": [1]}}
+benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s", "x-extra": {"any": [1]}}
+import	source:unsupported	{"source": "acme/shared", "x-extra": {"any": [1]}}
+factory	colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "colour": "red"}
+worker	colour:unknown_field	{"colour": "red"}
+automation	colour:unknown_field	{"triggers": [{"provider": "linear", "event": "e"}], "colour": "red"}
+runner	colour:unknown_field	{"platform": {"linux": {"dockerImage": "i"}}, "colour": "red"}
+webhook	colour:unknown_field	{"secretName": "S", "colour": "red"}
+scorer	colour:unknown_field	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "colour": "red"}
+benchmark-suite	colour:unknown_field	{"name": "n", "worker": "w", "colour": "red"}
+benchmark-task	colour:unknown_field	{"title": "t", "prompt": "p", "successCriteria": "s", "colour": "red"}
+import	source:unsupported; colour:unknown_field	{"source": "acme/shared", "colour": "red"}
+factory	schemaVersion:required	{"name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
+factory	name:required	{"schemaVersion": "0.2.0", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
+factory	repositories:required	{"schemaVersion": "0.2.0", "name": "n", "workerDefaults": {}}
+factory	schemaVersion:enum	{"schemaVersion": "0.1", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
+factory	name:type	{"schemaVersion": "0.2.0", "name": " ", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
+factory	name:type	{"schemaVersion": "0.2.0", "name": null, "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
+factory	description:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "description": 3}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "description": null}
+factory	:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}]}
+factory	agentDefaults:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "agentDefaults": {}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "agentDefaults": {"model": "m"}}
+factory	agentDefaults.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "agentDefaults": {"colour": 1}}
+factory	extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "extends": "a/b"}
+factory	extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "extends": "a/b"}
+factory	agentDefaults:exclusive; extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "extends": "a/b", "agentDefaults": {}}
+factory	codeForges:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "codeForges": "github"}
+factory	codeForges[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "codeForges": [""]}
+factory	codeForges[1]:duplicate	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "codeForges": ["a", "a"]}
+factory	repositories:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": null, "workerDefaults": {}}
+factory	repositories[1]:duplicate	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r"}], "workerDefaults": {}}
+factory	repositories[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": ["o/r"], "workerDefaults": {}}
+factory	repositories[0].colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r", "colour": 1}], "workerDefaults": {}}
+factory	repositories[0].owner:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"name": "r"}], "workerDefaults": {}}
+factory	repositories[0].name:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o"}], "workerDefaults": {}}
+factory	repositories[0].owner:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "", "name": "r"}], "workerDefaults": {}}
+factory	repositories[0].name:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": ""}], "workerDefaults": {}}
+factory	repositories[0].codeForge:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r", "codeForge": ""}], "workerDefaults": {}}
+factory	repositories[0].deferred:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r", "deferred": "yes"}], "workerDefaults": {}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r", "deferred": true, "codeForge": "github"}], "workerDefaults": {}}
+factory	secrets[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "secrets": [""]}
+factory	secrets[1]:duplicate	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "secrets": ["A", "A"]}
+factory	hooks:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "hooks": [{"format": "cursor", "path": "/x"}]}
+factory	hooks:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "hooks": {}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "hooks": []}
+factory	networkPolicy:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "networkPolicy": {}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "networkPolicy": null}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}, "aws": {"roleArn": "r"}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {}}
+factory	cloudProviders:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": null}
+factory	cloudProviders.azure:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"azure": {}}}
+factory	cloudProviders.gcp:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": null}}
+factory	cloudProviders.gcp.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e", "colour": 1}}}
+factory	cloudProviders.gcp.projectNumber:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.workloadIdentityFederationPoolId:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.workloadIdentityFederationProviderId:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.projectNumber:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": 12, "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.workloadIdentityFederationPoolId:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": 12, "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.workloadIdentityFederationProviderId:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": 12, "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.serviceAccountEmail:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": 12}}}
+factory	cloudProviders.aws:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"aws": "r"}}
+factory	cloudProviders.aws.roleArn:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"aws": {}}}
+factory	cloudProviders.aws.roleArn:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"aws": {"roleArn": ""}}}
+factory	cloudProviders.aws.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"aws": {"roleArn": "r", "colour": 1}}}
+factory	integrations:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "integrations": {}}
+factory	integrations[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "integrations": ["slack"]}
+factory	integrations[0].type:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "integrations": [{}]}
+factory	integrations[0].type:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "integrations": [{"type": ""}]}
+factory	integrations[0].colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "integrations": [{"type": "a", "colour": 1}]}
+factory	integrations[1]:duplicate	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "integrations": [{"type": "a"}, {"type": "a"}]}
+factory	blueprint:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": null}
+factory	scorerDefaults:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": null}
+factory	workerDefaults:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": null}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"model": "m", "runner": null, "secrets": ["A", "A"], "mcpServers": {"a": {"command": "c"}}}}
+factory	workerDefaults.model:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"model": " "}}
+factory	workerDefaults.runner:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"runner": " "}}
+factory	workerDefaults.runner:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"runner": "warp/linux"}}
+factory	workerDefaults.secrets:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"secrets": "A"}}
+factory	workerDefaults.secrets[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"secrets": [""]}}
+factory	workerDefaults.mcpServers:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"mcpServers": []}}
+factory	workerDefaults.mcpServers.a:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"mcpServers": {"a": {}}}}
+factory	workerDefaults.harness:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"model": "m", "harness": {"type": "duo", "model": "m"}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "duo", "model": "m"}}}
+factory	workerDefaults.harness:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": "duo"}}
+factory	workerDefaults.harness.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "duo", "model": "m", "colour": 1}}}
+factory	workerDefaults.harness.type:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": " ", "model": "m"}}}
+factory	workerDefaults.harness.model:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "t", "model": 3}}}
+factory	workerDefaults.harness.reasoningLevel:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "duo", "model": "m", "reasoningLevel": 3}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "duo", "model": "m", "reasoningLevel": null, "auth": null}}}
+factory	workerDefaults.harness.auth.source:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "duo", "model": "m", "auth": {}}}}
+factory	workerDefaults.model:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"model": null}}
+factory	workerDefaults.harness.type:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"model": "m"}}}
+factory	workerDefaults.harness.model:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "t"}}}
+factory	workerDefaults.harness.type:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": null, "model": "m"}}}
+factory	workerDefaults.harness.model:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "t", "model": null}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "t", "model": ""}}}
+factory	workerDefaults.harness.reasoningLevel:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"harness": {"type": "duo", "model": "m", "reasoningLevel": ""}}}
+factory	workerDefaults.hooks:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"hooks": [{"format": "c", "path": "/x"}]}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"hooks": []}}
+worker	ok	{"model": "m", "runner": null, "secrets": ["A", "A"], "mcpServers": {"a": {"command": "c"}}}
+worker	model:type	{"model": " "}
+worker	runner:type	{"runner": " "}
+worker	runner:unsupported	{"runner": "warp/linux"}
+worker	secrets:type	{"secrets": "A"}
+worker	secrets[0]:type	{"secrets": [""]}
+worker	mcpServers:type	{"mcpServers": []}
+worker	mcpServers.a:required	{"mcpServers": {"a": {}}}
+worker	harness:exclusive	{"model": "m", "harness": {"type": "duo", "model": "m"}}
+worker	ok	{"harness": {"type": "duo", "model": "m"}}
+worker	harness:type	{"harness": "duo"}
+worker	harness.colour:unknown_field	{"harness": {"type": "duo", "model": "m", "colour": 1}}
+worker	harness.type:type	{"harness": {"type": " ", "model": "m"}}
+worker	harness.model:type	{"harness": {"type": "t", "model": 3}}
+worker	harness.reasoningLevel:type	{"harness": {"type": "duo", "model": "m", "reasoningLevel": 3}}
+worker	ok	{"harness": {"type": "duo", "model": "m", "reasoningLevel": null, "auth": null}}
+worker	harness.auth.source:required	{"harness": {"type": "duo", "model": "m", "auth": {}}}
+worker	ok	{"model": null}
+worker	harness:required	{"harness": {}}
+worker	harness:required	{"harness": {"type": null, "model": null}}
+worker	ok	{"harness": {"type": "t"}}
+worker	ok	{"harness": {"model": ""}}
+worker	ok	{"harness": {"reasoningLevel": null}}
+worker	ok	{"harness": {"auth": null}}
+worker	ok	{"harness": {"type": "duo", "model": "m", "reasoningLevel": ""}}
+worker	hooks:unsupported	{"hooks": [{"format": "c", "path": "/x"}]}
+worker	ok	{"hooks": []}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "model": "m", "runner": null, "secrets": ["A", "A"], "mcpServers": {"a": {"command": "c"}}}
+automation	model:type	{"triggers": [{"provider": "linear", "event": "e"}], "model": " "}
+automation	runner:type	{"triggers": [{"provider": "linear", "event": "e"}], "runner": " "}
+automation	runner:unsupported	{"triggers": [{"provider": "linear", "event": "e"}], "runner": "warp/linux"}
+automation	secrets:type	{"triggers": [{"provider": "linear", "event": "e"}], "secrets": "A"}
+automation	secrets[0]:type	{"triggers": [{"provider": "linear", "event": "e"}], "secrets": [""]}
+automation	mcpServers:type	{"triggers": [{"provider": "linear", "event": "e"}], "mcpServers": []}
+automation	mcpServers.a:required	{"triggers": [{"provider": "linear", "event": "e"}], "mcpServers": {"a": {}}}
+automation	harness:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "model": "m", "harness": {"type": "duo", "model": "m"}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "duo", "model": "m"}}
+automation	harness:type	{"triggers": [{"provider": "linear", "event": "e"}], "harness": "duo"}
+automation	harness.colour:unknown_field	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "duo", "model": "m", "colour": 1}}
+automation	harness.type:type	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": " ", "model": "m"}}
+automation	harness.model:type	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "t", "model": 3}}
+automation	harness.reasoningLevel:type	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "duo", "model": "m", "reasoningLevel": 3}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "duo", "model": "m", "reasoningLevel": null, "auth": null}}
+automation	harness.auth.source:required	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "duo", "model": "m", "auth": {}}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "model": null}
+automation	harness:required	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {}}
+automation	harness:required	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": null, "model": null}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "t"}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"model": ""}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"reasoningLevel": null}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"auth": null}}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "harness": {"type": "duo", "model": "m", "reasoningLevel": ""}}
+automation	hooks:unknown_field	{"triggers": [{"provider": "linear", "event": "e"}], "hooks": []}
+factory	workerDefaults.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"colour": 1}}
+factory	scorerDefaults.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"colour": 1}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"model": "m", "runner": null, "secrets": ["A", "A"], "mcpServers": {"a": {"command": "c"}}}}
+factory	scorerDefaults.model:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"model": " "}}
+factory	scorerDefaults.runner:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"runner": " "}}
+factory	scorerDefaults.runner:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"runner": "warp/linux"}}
+factory	scorerDefaults.secrets:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"secrets": "A"}}
+factory	scorerDefaults.secrets[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"secrets": [""]}}
+factory	scorerDefaults.mcpServers:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"mcpServers": []}}
+factory	scorerDefaults.mcpServers.a:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"mcpServers": {"a": {}}}}
+factory	scorerDefaults.harness:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"harness": {"type": "duo", "model": "m"}}}
+factory	scorerDefaults.model:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"model": null}}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "model": "m", "runner": null, "secrets": ["A", "A"], "mcpServers": {"a": {"command": "c"}}}
+scorer	model:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "model": " "}
+scorer	runner:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "runner": " "}
+scorer	runner:unsupported	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "runner": "warp/linux"}
+scorer	secrets:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "secrets": "A"}
+scorer	secrets[0]:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "secrets": [""]}
+scorer	mcpServers:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "mcpServers": []}
+scorer	mcpServers.a:required	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "mcpServers": {"a": {}}}
+scorer	harness:unknown_field	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "harness": {"type": "duo", "model": "m"}}
+scorer	model:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "model": null}
+worker	ok	{"harness": {"auth": {"source": "secret", "secretName": "K"}}}
+worker	ok	{"harness": {"auth": {"source": "environment"}}}
+worker	harness.auth:type	{"harness": {"auth": "K"}}
+worker	harness.auth.source:enum	{"harness": {"auth": {"source": "vault"}}}
+worker	harness.auth.secretName:required	{"harness": {"auth": {"source": "secret"}}}
+worker	harness.auth.secretName:exclusive	{"harness": {"auth": {"source": "environment", "secretName": "K"}}}
+worker	harness.auth.secretName:type	{"harness": {"auth": {"source": "secret", "secretName": ""}}}
+worker	harness.auth.colour:unknown_field	{"harness": {"auth": {"source": "environment", "colour": 1}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "args": ["x", ""], "env": {"A": ""}}, "b": {"url": " HTTPS://h/", "headers": {"H": "v"}}}}
+factory	mcpServers[" "]:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {" ": {"command": "c"}}}
+factory	mcpServers.a:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": null}}
+factory	mcpServers.a.url:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "url": "http://h"}}}
+factory	mcpServers.a.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "colour": 1}}}
+factory	mcpServers.a.command:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": ""}}}
+factory	mcpServers.a.args:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "http://h", "args": []}}}
+factory	mcpServers.a.env:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "http://h", "env": {}}}}
+factory	mcpServers.a.headers:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "headers": {}}}}
+factory	mcpServers.a.args:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "args": "x"}}}
+factory	mcpServers.a.args[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "args": [1]}}}
+factory	mcpServers.a.env:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "env": []}}}
+factory	mcpServers.a.env.A:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"command": "c", "env": {"A": 1}}}}
+factory	mcpServers.a.url:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": 1}}}
+factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "ftp://h"}}}
+factory	mcpServers.a.headers.H:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "http://h", "headers": {"H": null}}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}, "colour": 1}}
+factory	blueprint.worker:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}}}
+factory	blueprint.worker:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.worker:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "warp/a/b@1", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.params:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}, "params": {}}}
+factory	blueprint.stages.a.params:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "params": {}}}}}
+factory	blueprint.staffing:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}, "staffing": {}}}
+factory	blueprint.stages.a.staffing:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "staffing": {}}}}}
+factory	blueprint.workers:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}, "workers": {}}}
+factory	blueprint.stages.a.workers:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "workers": {}}}}}
+factory	blueprint.gateOverrides:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}, "gateOverrides": {}}}
+factory	blueprint.stages.a.gateOverrides:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gateOverrides": {}}}}}
+factory	blueprint.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"extends": "warp/core@^1"}}
+factory	blueprint.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"extends": "a/b", "params": {}, "staffing": {}, "workers": {}, "gateOverrides": {}}}
+factory	blueprint.worker:exclusive; blueprint.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"extends": "a/b", "worker": "f"}}
+factory	blueprint.start:exclusive; blueprint.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"extends": "a/b", "start": {"to": "a"}}}
+factory	blueprint.stages:exclusive; blueprint.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"extends": "a/b", "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": "a", "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a", "colour": 1}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": 3}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": ""}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to:range	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": []}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to[0]:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": ["a"]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": [{"stage": "a", "when": "w"}]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to[0].stage:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": [{"when": "w"}]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to[0].when:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": [{"stage": "a"}]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to[0].stage:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": [{"stage": "", "when": "w"}]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to[0].when:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": [{"stage": "a", "when": ""}]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.start.to[0].colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": [{"stage": "a", "when": "w", "colour": 1}]}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": []}}
+factory	blueprint.stages:range	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {}}}
+factory	blueprint.stages.start:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}, "start": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.end:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}, "end": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.foreman:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}, "foreman": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages["a/b"]:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}, "a/b": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages[" "]:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}, " ": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.a:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": null}}}
+factory	blueprint.stages.a.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "colour": 1}}}}
+factory	blueprint.stages.a.to:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p"}}}}
+factory	blueprint.stages.a.to:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": null}}}}
+factory	blueprint.stages.a.worker:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.a.worker:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.a.worker:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "warp/a/b", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.a:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "to": "end"}}}}
+factory	blueprint.stages.a.start:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "start": {"to": "b"}}}}}
+factory	blueprint.stages.a.stages:exclusive	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "stages": {"b": {"worker": "w", "prompt": "p", "to": "end"}}}}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "start": {"to": "b"}, "stages": {"b": {"worker": "w", "prompt": "p", "to": "end"}}, "to": "end"}}}}
+factory	blueprint.stages.a.start:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "stages": {"b": {"worker": "w", "prompt": "p", "to": "end"}}, "to": "end"}}}}
+factory	blueprint.stages.a.stages:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "start": {"to": "b"}, "to": "end"}}}}
+factory	blueprint.stages.a.start.to:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "start": {}, "stages": {"b": {"worker": "w", "prompt": "p", "to": "end"}}, "to": "end"}}}}
+factory	blueprint.stages.a.stages:range	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "start": {"to": "b"}, "stages": {}, "to": "end"}}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "displayName": null, "description": null, "inputs": "", "outputs": ""}}}}
+factory	blueprint.stages.a.displayName:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "displayName": ""}}}}
+factory	blueprint.stages.a.description:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "description": 1}}}}
+factory	blueprint.stages.a.inputs:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "inputs": null}}}}
+factory	blueprint.stages.a.outputs:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "outputs": null}}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": {"file": "s.md"}, "to": "end"}}}}
+factory	blueprint.stages.a.prompt:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": 3, "to": "end"}}}}
+factory	blueprint.stages.a.prompt:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": " ", "to": "end"}}}}
+factory	blueprint.stages.a.prompt.file:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": {}, "to": "end"}}}}
+factory	blueprint.stages.a.prompt.file:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": {"file": ""}, "to": "end"}}}}
+factory	blueprint.stages.a.prompt.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": {"file": "f", "colour": 1}, "to": "end"}}}}
+factory	blueprint.stages.a.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"extends": "a/b", "to": "end"}}}}
+factory	blueprint.stages.a.worker:exclusive; blueprint.stages.a.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"extends": "a/b", "to": "end", "worker": "w"}}}}
+factory	blueprint.stages.a.prompt:exclusive; blueprint.stages.a.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"extends": "a/b", "to": "end", "prompt": "p"}}}}
+factory	blueprint.stages.a.start:exclusive; blueprint.stages.a.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"extends": "a/b", "to": "end", "start": {"to": "b"}}}}}
+factory	blueprint.stages.a.stages:exclusive; blueprint.stages.a.extends:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"extends": "a/b", "to": "end", "stages": {"b": {"worker": "w", "prompt": "p", "to": "end"}}}}}}
+factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"prompt": "p", "outputs": "o", "when": "w"}}}}}}
+factory	blueprint.stages.a.gates:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": []}}}}
+factory	blueprint.stages.a.gates:range	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {}}}}}
+factory	blueprint.stages.a.gates[" "]:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {" ": {"prompt": "p", "outputs": "o"}}}}}}
+factory	blueprint.stages.a.gates.g:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": null}}}}}
+factory	blueprint.stages.a.gates.g.prompt:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"outputs": "o"}}}}}}
+factory	blueprint.stages.a.gates.g.outputs:required	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"prompt": "p"}}}}}}
+factory	blueprint.stages.a.gates.g.colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"prompt": "p", "outputs": "o", "colour": 1}}}}}}
+factory	blueprint.stages.a.gates.g.when:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"prompt": "p", "outputs": "o", "when": ""}}}}}}
+factory	blueprint.stages.a.gates.g.prompt:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"prompt": "", "outputs": "o"}}}}}}
+factory	blueprint.stages.a.gates.g.outputs:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end", "gates": {"g": {"prompt": "p", "outputs": ""}}}}}}
+worker	extends:unsupported	{"extends": "a/b"}
+worker	extends:unsupported	{"extends": "warp/a/b@1", "params": {"a": "b"}}
+worker	params:exclusive	{"params": {}}
+worker	description:type	{"description": 3}
+worker	ok	{"workerRole": "foreman"}
+worker	ok	{"workerRole": "triage"}
+worker	ok	{"workerRole": "spec"}
+worker	ok	{"workerRole": "implement"}
+worker	ok	{"workerRole": "review"}
+worker	ok	{"workerRole": "verify"}
+worker	ok	{"workerRole": "custom"}
+worker	ok	{"workerRole": null}
+worker	workerRole:enum	{"workerRole": "boss"}
+worker	spawnableBy:type	{"spawnableBy": null}
+worker	spawnableBy[0]:type	{"spawnableBy": [""]}
+worker	spawnableBy[1]:duplicate	{"spawnableBy": ["a", "a"]}
+worker	spawnableBy[0]:unsupported	{"spawnableBy": ["warp/a/b"]}
+worker	networkPolicy:unsupported	{"networkPolicy": {"allowedHosts": []}}
+worker	ok	{"networkPolicy": null}
+worker	ok	{"requiredRepos": [{"owner": "o", "name": "n"}, {"owner": "o", "name": "n"}]}
+worker	ok	{"requiredRepos": [{"owner": "o", "name": "n", "codeForge": "g"}]}
+worker	requiredRepos:type	{"requiredRepos": {}}
+worker	requiredRepos[0]:type	{"requiredRepos": ["o/n"]}
+worker	requiredRepos[0].deferred:unknown_field	{"requiredRepos": [{"owner": "o", "name": "n", "deferred": true}]}
+worker	requiredRepos[0].owner:required	{"requiredRepos": [{"name": "n"}]}
+worker	requiredRepos[0].name:type	{"requiredRepos": [{"owner": "o", "name": ""}]}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": "n"}, {"owner": "o", "name": "n"}]}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": "n", "codeForge": "g"}]}
+automation	requiredRepos:type	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": {}}
+automation	requiredRepos[0]:type	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": ["o/n"]}
+automation	requiredRepos[0].deferred:unknown_field	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": "n", "deferred": true}]}
+automation	requiredRepos[0].owner:required	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"name": "n"}]}
+automation	requiredRepos[0].name:type	{"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": ""}]}
+automation	triggers:required	{}
+automation	extends:unsupported	{"extends": "a/b"}
+automation	displayName:type	{"triggers": [{"provider": "linear", "event": "e"}], "displayName": " "}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "displayName": null}
+automation	enabled:type	{"triggers": [{"provider": "linear", "event": "e"}], "enabled": "yes"}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "enabled": false}
+automation	worker:type	{"triggers": [{"provider": "linear", "event": "e"}], "worker": " "}
+automation	worker:type	{"triggers": [{"provider": "linear", "event": "e"}], "worker": null}
+automation	worker:unsupported	{"triggers": [{"provider": "linear", "event": "e"}], "worker": "warp/a/b"}
+automation	stage:type	{"triggers": [{"provider": "linear", "event": "e"}], "stage": " "}
+automation	stage:type	{"triggers": [{"provider": "linear", "event": "e"}], "stage": null}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s"}
+automation	worker:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "worker": "w"}
+automation	model:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "model": "m"}
+automation	harness:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "harness": {"type": "t"}}
+automation	runner:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "runner": "r"}
+automation	secrets:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "secrets": []}
+automation	mcpServers:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "mcpServers": {}}
+automation	requiredRepos:exclusive	{"triggers": [{"provider": "linear", "event": "e"}], "stage": "s", "requiredRepos": []}
+automation	triggers:range	{"triggers": []}
+automation	triggers:type	{"triggers": {}}
+automation	triggers[0]:type	{"triggers": ["x"]}
+automation	ok	{"triggers": [{"provider": "linear", "event": "e", "filter": {"a": [1]}}]}
+automation	triggers[0].provider:required	{"triggers": [{"event": "e"}]}
+automation	triggers[0].event:required	{"triggers": [{"provider": "p"}]}
+automation	triggers[0].provider:type	{"triggers": [{"provider": "", "event": "e"}]}
+automation	triggers[0].event:type	{"triggers": [{"provider": "linear", "event": ""}]}
+automation	triggers[0].filter:type	{"triggers": [{"provider": "linear", "event": "e", "filter": []}]}
+automation	triggers[0].colour:unknown_field	{"triggers": [{"provider": "linear", "event": "e", "colour": 1}]}
+automation	triggers[0].schedule:required	{"triggers": [{"provider": "schedule", "event": "cron_fired"}]}
+automation	triggers[0].schedule:exclusive	{"triggers": [{"provider": "linear", "event": "e", "schedule": {"cron": "@daily"}}]}
+automation	triggers[0].schedule:exclusive	{"triggers": [{"provider": "schedule", "event": "other", "schedule": {"cron": "@daily"}}]}
+automation	ok	{"triggers": [{"provider": "schedule", "event": "other"}]}
+automation	ok	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": null}}]}
+automation	triggers[0].schedule:type	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": "@daily"}]}
+automation	triggers[0].schedule.cron:required	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {}}]}
+automation	triggers[0].schedule.cron:format	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "* * * *"}}]}
+automation	triggers[0].schedule.cron:type	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": 5}}]}
+automation	triggers[0].schedule.name:type	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": 1}}]}
+automation	triggers[0].schedule.colour:unknown_field	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "colour": 1}}]}
+runner	platform:required	{}
+runner	platform:type	{"platform": null}
+runner	extends:unsupported	{"extends": "a/b"}
+runner	description:type	{"platform": {"linux": {"dockerImage": "i"}}, "description": 3}
+runner	setupCommands:type	{"platform": {"linux": {"dockerImage": "i"}}, "setupCommands": "make"}
+runner	setupCommands[0]:type	{"platform": {"linux": {"dockerImage": "i"}}, "setupCommands": [1]}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}}, "setupCommands": [null, ""]}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1, "memoryGb": 1}}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 2.0, "memoryGb": 1}}
+runner	instanceShape:type	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": null}
+runner	instanceShape.colour:unknown_field	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1, "memoryGb": 1, "colour": 1}}
+runner	instanceShape.vcpus:required	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"memoryGb": 1}}
+runner	instanceShape.vcpus:range	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 0, "memoryGb": 1}}
+runner	instanceShape.vcpus:type	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1.5, "memoryGb": 1}}
+runner	instanceShape.vcpus:type	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": "2", "memoryGb": 1}}
+runner	instanceShape.memoryGb:required	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1}}
+runner	instanceShape.memoryGb:range	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1, "memoryGb": 0}}
+runner	instanceShape.memoryGb:type	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1, "memoryGb": 1.5}}
+runner	instanceShape.memoryGb:type	{"platform": {"linux": {"dockerImage": "i"}}, "instanceShape": {"vcpus": 1, "memoryGb": "2"}}
+runner	capabilities:type	{"platform": {"linux": {"dockerImage": "i"}}, "capabilities": []}
+runner	capabilities.colour:unknown_field	{"platform": {"linux": {"dockerImage": "i"}}, "capabilities": {"colour": 1}}
+runner	capabilities.computerUse:type	{"platform": {"linux": {"dockerImage": "i"}}, "capabilities": {"computerUse": 1}}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}}, "capabilities": {"computerUse": true}}
+runner	platform.linux:required	{"platform": {}}
+runner	platform.linux:required	{"platform": {"os": "linux"}}
+runner	platform.mac:exclusive	{"platform": {"linux": {"dockerImage": "i"}, "mac": {}}}
+runner	platform.colour:unknown_field	{"platform": {"linux": {"dockerImage": "i"}, "colour": 1}}
+runner	platform.os:enum	{"platform": {"os": "beos"}}
+runner	ok	{"platform": {"os": "linux", "linux": {"dockerImage": "i"}}}
+runner	platform.os:unsupported	{"platform": {"os": "macos"}}
+runner	platform.os:unsupported	{"platform": {"os": "macos", "mac": {"version": "15"}}}
+runner	platform.os:unsupported	{"platform": {"os": "windows"}}
+runner	platform.os:unsupported; platform.linux:exclusive	{"platform": {"os": "macos", "linux": {"dockerImage": "i"}}}
+runner	platform.os:unsupported; platform.linux:exclusive	{"platform": {"os": "windows", "linux": {"dockerImage": "i"}}}
+runner	platform.os:unsupported; platform.mac:exclusive	{"platform": {"os": "windows", "mac": {}}}
+runner	platform.os:unsupported; platform.mac:type	{"platform": {"os": "macos", "mac": null}}
+runner	platform.os:unsupported; platform.mac.version:type	{"platform": {"os": "macos", "mac": {"version": 15}}}
+runner	platform.os:unsupported; platform.mac.colour:unknown_field	{"platform": {"os": "macos", "mac": {"colour": 1}}}
+runner	platform.arch:enum	{"platform": {"linux": {"dockerImage": "i"}, "arch": "arm"}}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}, "arch": "x86_64"}}
+runner	ok	{"platform": {"linux": {"dockerImage": "i"}, "arch": "aarch64"}}
+runner	platform.linux:type	{"platform": {"linux": null}}
+runner	platform.linux.dockerImage:required	{"platform": {"linux": {}}}
+runner	platform.linux.dockerImage:type	{"platform": {"linux": {"dockerImage": ""}}}
+runner	platform.linux.registryCredentialSecretName:type	{"platform": {"linux": {"dockerImage": "i", "registryCredentialSecretName": ""}}}
+runner	platform.linux.colour:unknown_field	{"platform": {"linux": {"dockerImage": "i", "colour": 1}}}
+webhook	secretName:required	{}
+webhook	secretName:type	{"secretName": " "}
+webhook	secretName:type	{"secretName": null}
+webhook	authMode:enum	{"secretName": "S", "authMode": "basic"}
+webhook	ok	{"secretName": "S", "authMode": "token"}
+webhook	ok	{"secretName": "S", "authMode": "url-token"}
+webhook	signatureScheme:required	{"secretName": "S", "authMode": "signature"}
+webhook	signatureScheme:exclusive	{"secretName": "S", "signatureScheme": "github"}
+webhook	signatureScheme:exclusive	{"secretName": "S", "authMode": "token", "signatureScheme": "github"}
+webhook	ok	{"secretName": "S", "authMode": "signature", "signatureScheme": "github"}
+webhook	signatureScheme:type	{"secretName": "S", "authMode": "signature", "signatureScheme": ""}
+webhook	deliveryIdHeader:type	{"secretName": "S", "deliveryIdHeader": " "}
+webhook	deliveryIdHeader:type	{"secretName": "S", "deliveryIdHeader": null}
+webhook	enabled:type	{"secretName": "S", "enabled": "yes"}
+webhook	ok	{"secretName": "S", "enabled": false}
+scorer	name:required	{"workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	labels:required	{"name": "n", "workers": ["w"], "passingScore": 0.5}
+scorer	passingScore:required	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}]}
+scorer	:required	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	name:type	{"name": " ", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	name:type	{"name": null, "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	description:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "description": 3}
+scorer	extends:unsupported	{"name": "n", "extends": "a/b c"}
+scorer	stages:exclusive	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"]}
+scorer	scopeMode:exclusive	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "scopeMode": "task"}
+scorer	stages:exclusive; extends:unsupported	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "extends": "a/b", "stages": ["s"]}
+scorer	ok	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"]}
+scorer	ok	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "scopeMode": "task"}
+scorer	scopeMode:enum	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "scopeMode": "run"}
+scorer	scopeMode:exclusive	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"], "scopeMode": "task"}
+scorer	stages:range	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": []}
+scorer	stages[0]:type	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": [""]}
+scorer	stages[1]:duplicate	{"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["a", "a"]}
+scorer	workers:range	{"name": "n", "workers": [], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	workers[0]:type	{"name": "n", "workers": [""], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	workers[1]:duplicate	{"name": "n", "workers": ["a", "a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	workers[0]:unsupported	{"name": "n", "workers": ["warp/a/b"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	output:enum	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "output": "score"}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "output": "classification"}
+scorer	labels:type	{"name": "n", "workers": ["w"], "labels": {}, "passingScore": 0.5}
+scorer	labels:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}], "passingScore": 0.5}
+scorer	labels[2]:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, "x"], "passingScore": 0.5}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": 0.5, "description": null}], "passingScore": 0.5}
+scorer	labels[2].value:required	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"score": 1}], "passingScore": 0.5}
+scorer	labels[2].score:required	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c"}], "passingScore": 0.5}
+scorer	labels[2].value:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "", "score": 1}], "passingScore": 0.5}
+scorer	labels[2].score:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": 1.5}], "passingScore": 0.5}
+scorer	labels[2].score:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": "1"}], "passingScore": 0.5}
+scorer	labels[2].description:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": 1, "description": 1}], "passingScore": 0.5}
+scorer	labels[2].colour:unknown_field	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": 1, "colour": 1}], "passingScore": 0.5}
+scorer	passingScore:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": -0.1}
+scorer	passingScore:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 1.1}
+scorer	passingScore:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": "1"}
+scorer	samplingRate:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "samplingRate": 101}
+scorer	samplingRate:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "samplingRate": -1}
+scorer	samplingRate:type	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "samplingRate": null}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "samplingRate": 0}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "samplingRate": 100}
+scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "samplingRate": 12.5}
+benchmark-suite	name:required	{"worker": "w"}
+benchmark-suite	name:type	{"name": " ", "worker": "w"}
+benchmark-suite	name:type	{"name": null, "worker": "w"}
+benchmark-suite	description:type	{"name": "n", "worker": "w", "description": 3}
+benchmark-suite	:required	{"name": "n"}
+benchmark-suite	worker:type	{"name": "n", "worker": " "}
+benchmark-suite	worker:type	{"name": "n", "worker": null}
+benchmark-suite	worker:unsupported	{"name": "n", "worker": "warp/a/b"}
+benchmark-suite	stage:exclusive	{"name": "n", "worker": "w", "stage": "s"}
+benchmark-suite	scopeMode:exclusive	{"name": "n", "worker": "w", "scopeMode": "task"}
+benchmark-suite	ok	{"name": "n", "stage": "s"}
+benchmark-suite	stage:type	{"name": "n", "stage": ""}
+benchmark-suite	ok	{"name": "n", "scopeMode": "task"}
+benchmark-suite	scopeMode:enum	{"name": "n", "scopeMode": "run"}
+benchmark-suite	scopeMode:exclusive	{"name": "n", "stage": "s", "scopeMode": "task"}
+benchmark-suite	ok	{"name": "n", "worker": "w", "correctnessScorer": {}}
+benchmark-suite	ok	{"name": "n", "worker": "w", "correctnessScorer": {"runner": "r", "model": "m"}}
+benchmark-suite	correctnessScorer:type	{"name": "n", "worker": "w", "correctnessScorer": null}
+benchmark-suite	correctnessScorer.colour:unknown_field	{"name": "n", "worker": "w", "correctnessScorer": {"colour": 1}}
+benchmark-suite	correctnessScorer.runner:type	{"name": "n", "worker": "w", "correctnessScorer": {"runner": null}}
+benchmark-suite	correctnessScorer.runner:unsupported	{"name": "n", "worker": "w", "correctnessScorer": {"runner": "warp/a"}}
+benchmark-suite	correctnessScorer.model:type	{"name": "n", "worker": "w", "correctnessScorer": {"model": null}}
+benchmark-suite	tasks:type	{"name": "n", "worker": "w", "tasks": {}}
+benchmark-suite	tasks[0]:type	{"name": "n", "worker": "w", "tasks": [""]}
+benchmark-suite	tasks[1]:duplicate	{"name": "n", "worker": "w", "tasks": ["a", "a"]}
+benchmark-suite	ok	{"name": "n", "worker": "w", "tasks": []}
+benchmark-suite	ok	{"name": "n", "worker": "w", "tasks": ["a", "b"]}
+benchmark-suite	configurations:range	{"name": "n", "worker": "w", "configurations": []}
+benchmark-suite	configurations:type	{"name": "n", "worker": "w", "configurations": {}}
+benchmark-suite	configurations[0]:type	{"name": "n", "worker": "w", "configurations": ["c"]}
+benchmark-suite	configurations[0].name:required	{"name": "n", "worker": "w", "configurations": [{}]}
+benchmark-suite	configurations[0].name:type	{"name": "n", "worker": "w", "configurations": [{"name": ""}]}
+benchmark-suite	configurations[0].colour:unknown_field	{"name": "n", "worker": "w", "configurations": [{"name": "c", "colour": 1}]}
+benchmark-suite	configurations[0].workers:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": {}}]}
+benchmark-suite	ok	{"name": "n", "worker": "w", "configurations": [{"name": "c"}, {"name": "c"}]}
+benchmark-suite	ok	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": "m"}]}]}
+benchmark-suite	configurations[0].workers[0]:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": ["w"]}]}
+benchmark-suite	configurations[0].workers[0].worker:required	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"model": "m"}]}]}
+benchmark-suite	configurations[0].workers[0].worker:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "", "model": "m"}]}]}
+benchmark-suite	configurations[0].workers[0].worker:unsupported	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "warp/a/b", "model": "m"}]}]}
+benchmark-suite	configurations[0].workers[0]:required	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w"}]}]}
+benchmark-suite	configurations[0].workers[0].harness:exclusive	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": "m", "harness": {"type": "duo", "model": "m"}}]}]}
+benchmark-suite	configurations[0].workers[0].model:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": null}]}]}
+benchmark-suite	configurations[0].workers[0].colour:unknown_field	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": "m", "colour": 1}]}]}
+benchmark-suite	ok	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"type": "duo", "model": "m", "auth": null}}]}]}
+benchmark-suite	configurations[0].workers[0].harness:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": "duo"}]}]}
+benchmark-suite	configurations[0].workers[0].harness.type:required	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"model": "m"}}]}]}
+benchmark-suite	configurations[0].workers[0].harness.model:required	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"type": "t"}}]}]}
+benchmark-suite	configurations[0].workers[0].harness.type:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"type": "", "model": "m"}}]}]}
+benchmark-suite	configurations[0].workers[0].harness.model:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"type": "duo", "model": ""}}]}]}
+benchmark-suite	configurations[0].workers[0].harness.auth.source:required	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"type": "duo", "model": "m", "auth": {}}}]}]}
+benchmark-suite	configurations[0].workers[0].harness.reasoningLevel:unknown_field	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "harness": {"type": "duo", "model": "m", "reasoningLevel": "high"}}]}]}
+benchmark-task	title:required	{"prompt": "p", "successCriteria": "s"}
+benchmark-task	title:type	{"title": " ", "prompt": "p", "successCriteria": "s"}
+benchmark-task	title:type	{"title": null, "prompt": "p", "successCriteria": "s"}
+benchmark-task	prompt:required	{"title": "t", "successCriteria": "s"}
+benchmark-task	prompt:type	{"title": "t", "prompt": " ", "successCriteria": "s"}
+benchmark-task	prompt:type	{"title": "t", "prompt": null, "successCriteria": "s"}
+benchmark-task	successCriteria:required	{"title": "t", "prompt": "p"}
+benchmark-task	successCriteria:type	{"title": "t", "prompt": "p", "successCriteria": " "}
+benchmark-task	successCriteria:type	{"title": "t", "prompt": "p", "successCriteria": null}
+benchmark-task	tags:type	{"title": "t", "prompt": "p", "successCriteria": "s", "tags": "a"}
+benchmark-task	tags[0]:type	{"title": "t", "prompt": "p", "successCriteria": "s", "tags": [1]}
+benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s", "tags": ["", "a", "a"]}
+benchmark-task	startingRepoRefs:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": {}}
+benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": ["github.com:a/b@4b825dc642cb6eb9a060e54bf8d69288fbee4904"]}
+benchmark-task	startingRepoRefs[0]:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": ["a/b@4b825dc642cb6eb9a060e54bf8d69288fbee4904"]}
+benchmark-task	startingRepoRefs[0]:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [3]}
+benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].colour:unknown_field	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "colour": 1}]}
+benchmark-task	startingRepoRefs[0].codeForge:required	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].codeForge:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": null, "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].owner:required	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].owner:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": null, "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].repo:required	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].repo:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": null, "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].ref:required	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r"}]}
+benchmark-task	startingRepoRefs[0].ref:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": null}]}
+benchmark-task	startingRepoRefs[0].codeForge:type	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].owner:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a//b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].repo:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "a/b", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "main"}]}
+import	source:required; source:unsupported	{}
+import	source:unsupported; source:type	{"source": 3}
+import	source:unsupported; source:format	{"source": "shared"}
+import	source:unsupported; source:format	{"source": "acme/shared@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": null, "ref": null}}
+import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": "g", "ref": "main"}}
+import	source:unsupported; source.colour:unknown_field	{"source": {"owner": "a/b", "repo": "r", "colour": 1}}
+import	source:unsupported; source.owner:required	{"source": {"repo": "r"}}
+import	source:unsupported; source.repo:required	{"source": {"owner": "o"}}
+import	source:unsupported; source.owner:format	{"source": {"owner": "a@b", "repo": "r"}}
+import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": "a/b"}}
+import	source:unsupported; source.codeForge:type	{"source": {"owner": "a/b", "repo": "r", "codeForge": ""}}
+import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "a b"}}
+import	source:unsupported; source.ref:type	{"source": {"owner": "a/b", "repo": "r", "ref": 1}}
+import	source:unsupported	{"source": "acme/shared", "path": "x/y"}
+import	source:unsupported; path:format	{"source": "acme/shared", "path": "../x"}
+import	source:unsupported; path:type	{"source": "acme/shared", "path": null}
+import	source:unsupported	{"source": "acme/shared", "bundles": ["b"]}
+import	source:unsupported; bundles:range	{"source": "acme/shared", "bundles": []}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a b"]}
+import	source:unsupported; bundles[1]:duplicate	{"source": "acme/shared", "bundles": ["a", "a"]}
+import	source:unsupported	{"source": "acme/shared", "blueprints": {"include": ["a"], "exclude": []}}
+import	source:unsupported; blueprints.include:required	{"source": "acme/shared", "blueprints": {}}
+import	source:unsupported	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": []}}
+import	source:unsupported; workers.include:required	{"source": "acme/shared", "workers": {}}
+import	source:unsupported	{"source": "acme/shared", "settings": {"include": ["a"], "exclude": []}}
+import	source:unsupported; settings.include:required	{"source": "acme/shared", "settings": {}}
+import	source:unsupported	{"source": "acme/shared", "runners": {"include": ["a"], "exclude": []}}
+import	source:unsupported; runners.include:required	{"source": "acme/shared", "runners": {}}
+import	source:unsupported	{"source": "acme/shared", "automations": {"include": ["a"], "exclude": []}}
+import	source:unsupported; automations.include:required	{"source": "acme/shared", "automations": {}}
+import	source:unsupported	{"source": "acme/shared", "scorers": {"include": ["a"], "exclude": []}}
+import	source:unsupported; scorers.include:required	{"source": "acme/shared", "scorers": {}}
+import	source:unsupported	{"source": "acme/shared", "routers": {"include": ["a"], "exclude": []}}
+import	source:unsupported; routers.include:required	{"source": "acme/shared", "routers": {}}
+import	source:unsupported	{"source": "acme/shared", "skills": {"include": ["a"], "exclude": []}}
+import	source:unsupported; skills.include:required	{"source": "acme/shared", "skills": {}}
+import	source:unsupported; workers:type	{"source": "acme/shared", "workers": ["a"]}
+import	source:unsupported; workers.colour:unknown_field	{"source": "acme/shared", "workers": {"include": ["a"], "colour": 1}}
+import	source:unsupported; workers.include:range	{"source": "acme/shared", "workers": {"include": []}}
+import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a/b"]}}
+import	source:unsupported; workers.exclude[0]:format	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": ["a:b"]}}
+import	source:unsupported; workers.exclude:type	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": "b"}}
+import	source:unsupported	{"source": "acme/shared", "skills": {"include": ["a/*"]}}
+import	source:unsupported; skills.include[0]:type	{"source": "acme/shared", "skills": {"include": [" "]}}
+benchmark-suite	correctnessScorer.runner:type	{"name": "n", "worker": "w", "correctnessScorer": {"runner": " "}}
+benchmark-suite	correctnessScorer.model:type	{"name": "n", "worker": "w", "correctnessScorer": {"model": " "}}
+factory	cloudProviders.gcp.projectNumber:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": " ", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.workloadIdentityFederationPoolId:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": " ", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.workloadIdentityFederationProviderId:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": " ", "serviceAccountEmail": "e"}}}
+factory	cloudProviders.gcp.serviceAccountEmail:type	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "cloudProviders": {"gcp": {"projectNumber": "1", "workloadIdentityFederationPoolId": "p", "workloadIdentityFederationProviderId": "q", "serviceAccountEmail": " "}}}
+scorer	labels[2].score:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": -0.5}], "passingScore": 0.5}
+runner	platform.os:unsupported; platform.mac.version:type	{"platform": {"os": "macos", "mac": {"version": " "}}}
+benchmark-suite	configurations[0].workers[0].model:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": " "}]}]}
+import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}
+import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "-x"}}
+import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "a:b"}}
+import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": " "}}
+import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": " v1 "}}
+import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}}
+import	source:unsupported; source.owner:format	{"source": {"owner": " ", "repo": "r"}}
+import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": " "}}
+import	source:unsupported; source.owner:format	{"source": {"owner": "a:b", "repo": "r"}}
+import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": "a:b"}}
+import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": "a@b"}}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["."]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": [".."]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a/b"]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a:b"]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a*"]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a?"]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["[a]"]}
+import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": [""]}
+import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": [" "]}}
+import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["."]}}
+import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": [".."]}}
+import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a:b"]}}
+import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a\\b"]}}
+import	source:unsupported	{"source": "acme/shared", "workers": {"include": ["...", "a b"]}}
+import	source:unsupported; path:format	{"source": "acme/shared", "path": "/x"}
+import	source:unsupported; path:format	{"source": "acme/shared", "path": "a\\b"}
+import	source:unsupported; path:format	{"source": "acme/shared", "path": "a:b"}
+import	source:unsupported; path:format	{"source": "acme/shared", "path": ""}
+import	source:unsupported; path:format	{"source": "acme/shared", "path": "x/.."}
+import	source:unsupported	{"source": "acme/shared@v1"}
+import	source:unsupported	{"source": "h:acme/shared"}
+import	source:unsupported	{"source": "a/b/c"}
+import	source:unsupported; source:format	{"source": "acme/shared@"}
+import	source:unsupported; source:format	{"source": "a:b:c/d"}
+import	source:unsupported; source:format	{"source": "/shared"}
+import	source:unsupported; source:format	{"source": "acme/"}
+benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"}]}
+benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee49040"}]}
+benchmark-task	startingRepoRefs[0]:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": ["h:a/b@main"]}
+benchmark-task	startingRepoRefs[0]:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": ["h:a@4b825dc642cb6eb9a060e54bf8d69288fbee4904"]}
+benchmark-task	startingRepoRefs[0]:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": ["h :a/b@4b825dc642cb6eb9a060e54bf8d69288fbee4904"]}
+benchmark-task	startingRepoRefs[0].owner:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": " a", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].owner:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].owner:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "/a", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].owner:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a:b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].repo:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "a b", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].repo:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "a:b", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+benchmark-task	startingRepoRefs[0].repo:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "a@b", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
+automation	triggers[0].schedule.cron:format	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@every"}}]}
+automation	triggers[0].schedule.cron:format	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@sometimes"}}]}
+automation	triggers[0].schedule.cron:format	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "* * * * * *"}}]}
+automation	triggers[0].schedule.cron:format	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@every 1h 2"}}]}
+automation	ok	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": " @hourly "}}]}
+automation	ok	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@every 1h"}}]}
+automation	ok	{"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "0 3 * * 1-5"}}]}
+factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "http:///x"}}}
+factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "http:// x"}}}
+factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "//h"}}}
+factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "xhttp://h"}}}

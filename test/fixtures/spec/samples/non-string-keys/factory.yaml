@@ -6,4 +6,18 @@ repositories:
 workerDefaults:
   model: m
   mcpServers:
-    tool: {command: x, env: {8080: open}}
+    tool: {command: x, env: {PORT: a, 8080: b, true: c, null: d}}
+    site: {url: "https://example.com", headers: {Accept: a, 1.5: b, false: c}}
+    7: {command: y}
+blueprint:
+  worker: foreman
+  start: {to: build}
+  stages:
+    build:
+      worker: builder
+      prompt: Build it.
+      to: end
+      gates:
+        green: {prompt: Is it green?, outputs: A verdict.}
+        2: {prompt: Is it done?, outputs: A verdict.}
+    3: {worker: builder, prompt: Check it., to: end}

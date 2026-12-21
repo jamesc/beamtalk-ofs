@@ -51,19 +51,38 @@ Value subclass: SpecNode
 
   /// The nodes under every key of a mapping, as `#[key, node]`, by key.
   ///
-  /// The file's own order is not known here: the parser returns a map.
+  /// The file's own order is not known here: the parser returns a map. Keys
+  /// that are not strings come last. They are ordered by how they print,
+  /// because keys of different types cannot be compared.
   entries -> List(Array) =>
-    self.value keys sort collect: [:k | #[k, self child: k]]
+    keys := self.value keys
+    texts := keys select: [:k | k isKindOf: String]
+    others := keys reject: [:k | k isKindOf: String]
+    ordered := texts sort ++ (others sort: [:a :b | a printString <= b printString])
+    ordered collect: [:k | #[k, self child: k]]
 
   /// The field path of `key` under this node. A key that is not a plain name
   /// is quoted, so that `a.b` is not read as two steps.
+  ///
+  /// A slip in the YAML can turn a value, perhaps a secret, into part of a key:
+  /// `{TOKEN=abc}` is a key with no value, and `{{TOKEN: abc}}` has a mapping
+  /// as its key. So a key is cut at its first `=` or `:`, and a list or mapping
+  /// is not shown at all.
   fieldFor: key -> String =>
-    (key isKindOf: String) ifFalse: [^"{self.field}[{key printString}]"]
-    (key matchesRegex: "^[A-Za-z0-9_-]+\\z") ifFalse: [
-      quoted := (key replaceAll: "\\" with: "\\\\") replaceAll: """" with: "\\"""
-      ^"{self.field}[""{quoted}""]"
+    key match: [
+      k :: String -> self fieldForText: k;
+      nil -> "{self.field}[null]";
+      _ :: Dictionary -> "{self.field}[<mapping>]";
+      _ :: List -> "{self.field}[<list>]";
+      k -> "{self.field}[{k printString}]"
     ]
-    self.field isEmpty ifTrue: [key] ifFalse: ["{self.field}.{key}"]
+
+  fieldForText: key :: String -> String =>
+    (key matchesRegex: "^[A-Za-z0-9_-]+\\z")
+      ifTrue: [^self.field isEmpty ifTrue: [key] ifFalse: ["{self.field}.{key}"]]
+    shown := key replaceRegex: "(?s)[=:].*" with: "..."
+    quoted := (shown replaceAll: "\\" with: "\\\\") replaceAll: """" with: "\\"""
+    "{self.field}[""{quoted}""]"
 
   // --- Errors ---------------------------------------------------------------
 

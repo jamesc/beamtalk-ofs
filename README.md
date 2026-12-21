@@ -68,7 +68,10 @@ hand; `ofs` has no JSON Schema engine.
 
 - Errors are `ValidationError` values: the file, the field within it (e.g.
   `triggers[0].schedule.cron`), the rule broken and a message. All of them are
-  returned. Messages never repeat the value, which may be a secret.
+  returned. Messages never repeat the value, which may be a secret. The field
+  path shows mapping keys, but a key is cut at its first `=` or `:` and a list
+  or mapping used as a key shows as `[<list>]` or `[<mapping>]`, because a slip
+  such as `env: {TOKEN=abc}` puts the value in the key.
 - `harness.type` and a trigger's `provider` and `event` may be any non-empty
   string. Whether one is supported is for the runtime to say.
 - `x-` extension fields are allowed. They are not in the typed values; read them
@@ -100,13 +103,14 @@ not checked further.
 
 ### Checked against the spec's schemas
 
-`test/fixtures/spec` holds the spec's official schemas, sample trees and
-`verdicts.tsv`, the expected verdict on every sample. `just test` holds `ofs` to
-it, and `just cross-check` holds
-[`check-jsonschema`](https://check-jsonschema.readthedocs.io) to it. CI runs both.
-Where the two disagree, `verdicts.tsv` gives the reason: a feature rejected for
-now, or a mapping key that is not a string (`env: {8080: x}`), which JSON cannot
-express and `ofs` wants in quotes.
+`test/fixtures/spec` holds the spec's official schemas and two tables of the
+errors `ofs` should report: `verdicts.tsv` for the files of some sample trees,
+and `rules.tsv` for small files that each break one rule. `just test` holds
+`ofs` to both, and `just cross-check` holds
+[`check-jsonschema`](https://check-jsonschema.readthedocs.io) to both. CI runs
+both. The schemas must reject a file exactly when `ofs` reports an error, with
+two exceptions: a feature rejected for now, and a mapping key that is not a
+string (`env: {8080: x}`), which JSON cannot express and `ofs` wants in quotes.
 
 ## Building
 

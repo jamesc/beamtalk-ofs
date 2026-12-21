@@ -21,7 +21,9 @@
 /// | `#unsupported` | valid in the spec, but not supported by `ofs` yet |
 /// | `#unknown_file` | a file under `benchmarks/` that the spec does not define |
 ///
-/// Messages never repeat the offending value, which may be a secret.
+/// Messages never repeat the offending value, which may be a secret. `field`
+/// shows mapping keys, except for the parts that may hold a value by mistake:
+/// see `SpecNode fieldFor:`.
 Value subclass: ValidationError
   field: path :: String = ""
   field: field :: String = ""
