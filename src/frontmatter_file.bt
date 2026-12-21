@@ -1,0 +1,39 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FrontmatterFile — parses Markdown with YAML frontmatter.
+///
+/// The spec requires both `---` fences, so unlike Symphony's
+/// `WorkflowLoader` a missing opening or closing fence is an error.
+Object subclass: FrontmatterFile
+
+  /// Parse `content`; `path` names the file in errors.
+  class parse: content :: String path: path :: String -> Result(ParsedFile, List(LoadError)) =>
+    lines := content lines
+    (lines isEmpty or: [lines first trim =/= "---"]) ifTrue: [
+      ^Result error: #(
+        LoadError
+          path: path
+          line: 1
+          kind: #missing_fence
+          message: "file must start with a ""---"" frontmatter fence"
+      )
+    ]
+    rest := lines rest
+    closing := (rest collect: [:l | l trim]) indexOf: "---"
+    closing isNil ifTrue: [
+      ^Result error: #(
+        LoadError
+          path: path
+          line: 1
+          kind: #missing_fence
+          message: "frontmatter has no closing ""---"" fence"
+      )
+    ]
+    nl := String fromCodePoint: 10
+    yamlText := (rest take: closing - 1) join: nl
+    body := ((rest drop: closing) join: nl) trim
+    (YamlFile parse: yamlText path: path lineOffset: 1 allowEmpty: true) match: [
+      Result ok: d -> Result ok: (ParsedFile data: d body: body);
+      Result error: errs -> Result error: errs
+    ]

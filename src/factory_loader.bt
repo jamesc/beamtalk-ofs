@@ -1,0 +1,168 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FactoryLoader — loads a factory directory into a raw `FactoryTree`.
+///
+/// Walks the tree from `factory.yaml` without following symlinks, finds each
+/// resource by its path, and parses it: YAML files with the `yaml` package,
+/// Markdown files by their frontmatter. Nothing is validated beyond "parses",
+/// and every problem found is returned, not only the first.
+///
+/// | Path | Kind |
+/// |---|---|
+/// | `factory.yaml` | `#factory` |
+/// | `workers/<name>/worker.md` | `#worker` |
+/// | `automations/<name>/automation.md` | `#automation` |
+/// | `runners/<name>.yaml` | `#runner` |
+/// | `webhooks/<name>.yaml` | `#webhook` |
+/// | `scorers/<slug>/scorer.md` | `#scorer` |
+/// | `benchmarks/<suite>/…` (`.yaml`, `.yml`, `.md`) | `#benchmark` |
+/// | `imports/<alias>.yaml` | `#import` |
+///
+/// Any other file is ignored.
+Object subclass: FactoryLoader
+
+  /// Load the factory rooted at `root`.
+  ///
+  /// Returns `Result ok: tree` when every file parsed, else
+  /// `Result error: errors`, a non-empty `List(LoadError)`.
+  class load: root :: String -> Result(FactoryTree, List(LoadError)) =>
+    scan := [Ofs scanTree: root]
+      on: Error
+      do: [:e |
+        ^Result error: #(
+          LoadError
+            path: "."
+            line: nil
+            kind: #unreadable
+            message: "cannot read factory directory ""{root}"""
+        )
+      ]
+    errors := (scan at: #symlinks)
+      collect: [:p | LoadError path: p line: nil kind: #symlink message: "symlink not followed"]
+    files := scan at: #files
+    missing := (files includes: "factory.yaml")
+      ifTrue: [#()]
+      ifFalse: [
+        #(
+          LoadError
+            path: "factory.yaml"
+            line: nil
+            kind: #missing_file
+            message: "factory.yaml not found"
+        )
+      ]
+    outcomes := files collect: [:path | self loadPath: path in: root]
+    resources := outcomes
+      inject: #()
+      into: [:acc :o |
+        acc ++ (o match: [
+            Result ok: rs -> rs;
+            Result error: _ -> #()
+          ]
+          )
+      ]
+    fileErrors := outcomes
+      inject: #()
+      into: [:acc :o |
+        acc ++ (o match: [
+            Result ok: _ -> #();
+            Result error: errs -> errs
+          ]
+          )
+      ]
+    allErrors := errors ++ missing ++ fileErrors
+    allErrors isEmpty
+      ifTrue: [Result ok: (FactoryTree root: root resources: resources)]
+      ifFalse: [Result error: allErrors]
+
+  /// Load one file: `Result ok: #(resource)`, or `Result ok: #()` when the
+  /// path is not a resource.
+  class loadPath: path :: String in: root :: String -> Result(List(Resource), List(LoadError)) =>
+    (self classify: path) match: [
+      nil -> Result ok: #();
+      info -> (self loadFile: path in: root as: info) match: [
+        Result ok: r -> Result ok: #(r);
+        Result error: errs -> Result error: errs
+      ]
+    ]
+
+  class loadFile: path :: String
+      in: root :: String
+      as: info :: Dictionary -> Result(Resource, List(LoadError)) =>
+    ((File readAll: "{root}/{path}") mapError: [:_e |
+      #(LoadError path: path line: nil kind: #unreadable message: "cannot read file")
+    ]
+    ) match: [
+      Result ok: content -> (self parse: content path: path markdown: (info at: #markdown)) match: [
+        Result ok: p ->
+          Result ok: (Resource
+            kind: (info at: #kind)
+            name: (info at: #name)
+            path: path
+            data: p data
+            body: p body
+          );
+        Result error: errs -> Result error: errs
+      ];
+      Result error: errs -> Result error: errs
+    ]
+
+  class parse: content :: String
+      path: path :: String
+      markdown: markdown :: Boolean -> Result(ParsedFile, List(LoadError)) =>
+    markdown
+      ifTrue: [FrontmatterFile parse: content path: path]
+      ifFalse: [
+        (YamlFile parse: content path: path lineOffset: 0 allowEmpty: false) match: [
+          Result ok: d -> Result ok: (ParsedFile data: d body: nil);
+          Result error: errs -> Result error: errs
+        ]
+      ]
+
+  /// What a relative path is, as `#{#kind, #name, #markdown}`, or nil.
+  class classify: path :: String -> Dictionary | Nil =>
+    parts := path splitOn: "/"
+    last := parts last
+    parts size match: [
+      1 ->
+        path =:= "factory.yaml"
+          ifTrue: [#{#kind => #factory, #name => "factory", #markdown => false}]
+          ifFalse: [nil];
+      2 -> self classifyFlat: parts first file: last;
+      _ -> self classifyNested: parts first dir: (parts at: 2) file: last
+    ]
+
+  class classifyFlat: top :: String file: file :: String -> Dictionary | Nil =>
+    (file endsWith: ".yaml") ifFalse: [^nil]
+    name := file take: file size - 5
+    top match: [
+      "runners" -> #{#kind => #runner, #name => name, #markdown => false};
+      "webhooks" -> #{#kind => #webhook, #name => name, #markdown => false};
+      "imports" -> #{#kind => #import, #name => name, #markdown => false};
+      _ -> nil
+    ]
+
+  class classifyNested: top :: String dir: dir :: String file: file :: String -> Dictionary | Nil =>
+    top match: [
+      "workers" ->
+        file =:= "worker.md"
+          ifTrue: [#{#kind => #worker, #name => dir, #markdown => true}]
+          ifFalse: [nil];
+      "automations" ->
+        file =:= "automation.md"
+          ifTrue: [#{#kind => #automation, #name => dir, #markdown => true}]
+          ifFalse: [nil];
+      "scorers" ->
+        file =:= "scorer.md"
+          ifTrue: [#{#kind => #scorer, #name => dir, #markdown => true}]
+          ifFalse: [nil];
+      "benchmarks" -> self classifyBenchmark: dir file: file;
+      _ -> nil
+    ]
+
+  class classifyBenchmark: suite :: String file: file :: String -> Dictionary | Nil =>
+    (file endsWith: ".md") ifTrue: [^#{#kind => #benchmark, #name => suite, #markdown => true}]
+    ((file endsWith: ".yaml") or: [file endsWith: ".yml"])
+      ifTrue: [#{#kind => #benchmark, #name => suite, #markdown => false}]
+      ifFalse: [nil]

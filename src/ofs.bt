@@ -1,8 +1,23 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// Ofs — main class for the ofs library.
-Object subclass: Ofs
+/// Ofs — native helpers behind the factory loader.
+///
+/// Not used directly; see `FactoryLoader`.
+sealed Object subclass: Ofs native: ofs_native
 
-  /// Return a greeting string.
-  class greet => "Hello from ofs!"
+  /// Walk a directory without following symlinks.
+  ///
+  /// Returns `#{#files => List(String), #symlinks => List(String)}`, both
+  /// sorted, with `/`-separated paths relative to `root`. A symlink to a file
+  /// or a directory is listed under `#symlinks` and is not entered.
+  class scanTree: root :: String -> Dictionary => self delegate
+
+  /// Find repeated keys in YAML mappings.
+  ///
+  /// yamerl keeps the last value of a repeated key without complaint, so the
+  /// duplicate has to be found on the token stream. Returns one
+  /// `#{#key => String, #line => Integer}` per repeated occurrence (the
+  /// second and later), in document order. Text that is not valid YAML gives
+  /// `#()`: the YAML parse reports that.
+  class duplicateKeys: text :: String -> List => self delegate

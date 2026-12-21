@@ -1,0 +1,50 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+TestCase subclass: FrontmatterFileTest
+
+  testParses =>
+    ((FrontmatterFile parse: "---\na: 1\n---\nbody\n" path: "x.md") unwrap) data
+
+  // => #{"a" => 1}
+  testBody =>
+    ((FrontmatterFile parse: "---\na: 1\n---\nline1\nline2\n" path: "x.md") unwrap) body
+
+  // => "line1\nline2"
+  testEmptyFrontmatter =>
+    ((FrontmatterFile parse: "---\n---\nbody" path: "x.md") unwrap) data
+
+  // => #{}
+  testBodyMayContainFence =>
+    ((FrontmatterFile parse: "---\na: 1\n---\nx\n---\ny\n" path: "x.md") unwrap) body
+
+  // => "x\n---\ny"
+  testMissingClosingFence =>
+    errs := (FrontmatterFile parse: "---\na: 1\nbody\n" path: "x.md") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self
+      assert: (errs collect: [:e | e describe])
+      equals: #("x.md:1: frontmatter has no closing ""---"" fence")
+
+  testMissingOpeningFence =>
+    errs := (FrontmatterFile parse: "a: 1\n---\nbody\n" path: "x.md") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e kind]) equals: #(#missing_fence)
+
+  testEmptyFileIsMissingFence =>
+    errs := (FrontmatterFile parse: "" path: "x.md") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e kind]) equals: #(#missing_fence)
+
+  testDuplicateKeyLineIsAFileLine =>
+    errs := (FrontmatterFile parse: "---\na: 1\na: 2\n---\n" path: "x.md") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e describe]) equals: #("x.md:3: duplicate mapping key ""a""")

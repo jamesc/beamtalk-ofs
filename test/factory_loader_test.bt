@@ -1,0 +1,84 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+TestCase subclass: FactoryLoaderTest
+
+  tree => (FactoryLoader load: "test/fixtures/valid") unwrap
+
+  errors: dir =>
+    (FactoryLoader load: "test/fixtures/{dir}") match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs
+    ]
+
+  testLoadsOneOfEachResource =>
+    self
+      assert: (self tree resources collect: [:r | r kind])
+      equals: #(
+        #automation, #benchmark, #factory, #import, #runner, #scorer, #webhook, #worker, #worker
+      )
+
+  testIgnoresOtherFiles => self assert: (self tree at: "README.txt") equals: nil
+
+  testYamlResource =>
+    self assert: ((self tree at: "runners/default.yaml") data at: "os") equals: "linux"
+
+  testMarkdownResource =>
+    w := self tree at: "workers/foreman/worker.md"
+    self assert: w name equals: "foreman"
+    self assert: (w data at: "foreman") equals: true
+    self assert: w body equals: "You run the factory."
+
+  testPathsAreRelative =>
+    self
+      assert: ((self tree ofKind: #worker) collect: [:r | r path])
+      equals: #("workers/coder/worker.md", "workers/foreman/worker.md")
+
+  testSymlinksAreReportedNotFollowed =>
+    errs := self errors: "symlinked"
+    self
+      assert: ((errs select: [:e | e kind =:= #symlink]) collect: [:e | e path])
+      equals: #("runners", "webhooks_link.yaml", "workers/real/linked.md")
+
+  testSymlinkedDirectoryNotEntered =>
+    errs := self errors: "symlinked"
+    self assert: (errs select: [:e | e path startsWith: "runners/"]) size equals: 0
+
+  testMissingClosingFence =>
+    errs := (self errors: "broken") select: [:e | e path =:= "workers/nofence/worker.md"]
+    self assert: errs size equals: 1
+    self assert: errs first kind equals: #missing_fence
+
+  testMissingOpeningFence =>
+    errs := (self errors: "broken") select: [:e | e path =:= "workers/halffence/worker.md"]
+    self assert: (errs collect: [:e | e kind]) equals: #(#missing_fence)
+
+  testInvalidYaml =>
+    errs := (self errors: "broken") select: [:e | e path =:= "runners/bad.yaml"]
+    self assert: (errs collect: [:e | e kind]) equals: #(#invalid_yaml)
+
+  testDuplicateKeyInYamlNamesFileAndLine =>
+    errs := (self errors: "broken") select: [:e | e path =:= "webhooks/dup.yaml"]
+    self assert: (errs collect: [:e | e line]) equals: #(4, 5)
+    self assert: (errs first message includesSubstring: """c""") equals: true
+
+  testDuplicateKeyInFrontmatterUsesFileLine =>
+    errs := (self errors: "broken") select: [:e | e path =:= "workers/dupfm/worker.md"]
+    self assert: (errs collect: [:e | e line]) equals: #(4)
+
+  testSeveralBrokenFilesGiveSeveralErrors =>
+    self assert: ((self errors: "broken") collect: [:e | e path]) asSet size equals: 5
+
+  testMissingFactoryYaml =>
+    errs := (FactoryLoader load: "test/fixtures/valid/workers") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e kind]) equals: #(#missing_file)
+
+  testNotADirectory =>
+    errs := (FactoryLoader load: "test/fixtures/valid/factory.yaml") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e kind]) equals: #(#unreadable)

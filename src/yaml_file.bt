@@ -1,0 +1,44 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// YamlFile — parses YAML text into a mapping, rejecting duplicate keys.
+Object subclass: YamlFile
+
+  /// Parse `text` as a YAML mapping.
+  ///
+  /// `path` names the file in errors. `lineOffset` is the number of lines that
+  /// precede `text` in the file (1 for Markdown frontmatter), so error lines
+  /// are file lines. A repeated mapping key gives one `#duplicate_key` error
+  /// each; invalid YAML or a non-mapping document gives one error. Empty text
+  /// is an empty mapping when `allowEmpty` is true and an error otherwise.
+  class parse: text :: String
+      path: path :: String
+      lineOffset: offset :: Integer
+      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+    text trim isEmpty ifTrue: [
+      ^allowEmpty
+        ifTrue: [Result ok: #{}]
+        ifFalse: [
+          Result error: #(
+            LoadError path: path line: nil kind: #not_a_mapping message: "file is empty"
+          )
+        ]
+    ]
+    dupes := (Ofs duplicateKeys: text) collect: [:d |
+      #{#key => key, #line => line} := d
+      LoadError
+        path: path
+        line: line + offset
+        kind: #duplicate_key
+        message: "duplicate mapping key ""{key}"""
+    ]
+    dupes isEmpty ifFalse: [^Result error: dupes]
+    (Yaml parse: text) match: [
+      Result ok: d :: Dictionary -> Result ok: d;
+      Result ok: _ ->
+        Result error: #(
+          LoadError path: path line: nil kind: #not_a_mapping message: "top level must be a mapping"
+        );
+      Result error: e ->
+        Result error: #(LoadError path: path line: nil kind: #invalid_yaml message: e message)
+    ]

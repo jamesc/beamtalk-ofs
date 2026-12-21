@@ -1,0 +1,3 @@
+name: demo
+repositories:
+  - url: https://example.com/demo.git

@@ -1,0 +1,30 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+TestCase subclass: YamlFileTest
+
+  parse: text =>
+    (YamlFile parse: text path: "f.yaml" lineOffset: 0 allowEmpty: false) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+
+  testParsesMapping =>
+    (YamlFile parse: "a: 1\n" path: "f.yaml" lineOffset: 0 allowEmpty: false) unwrap
+
+  // => #{"a" => 1}
+  testEmptyAllowed =>
+    (YamlFile parse: "  \n" path: "f.yaml" lineOffset: 0 allowEmpty: true) unwrap
+
+  // => #{}
+  testEmptyRejected =>
+    self assert: ((self parse: "") collect: [:e | e kind]) equals: #(#not_a_mapping)
+
+  testSequenceRejected =>
+    self assert: ((self parse: "- 1\n- 2\n") collect: [:e | e kind]) equals: #(#not_a_mapping)
+
+  testInvalidYaml =>
+    self assert: ((self parse: "a: [unclosed\n") collect: [:e | e kind]) equals: #(#invalid_yaml)
+
+  testEachDuplicateReported =>
+    self assert: ((self parse: "a: 1\na: 2\nb: 1\nb: 2\n") collect: [:e | e line]) equals: #(2, 4)
