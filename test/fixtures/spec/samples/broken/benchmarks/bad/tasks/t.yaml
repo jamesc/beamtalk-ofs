@@ -1,0 +1,6 @@
+title: T
+prompt: p
+tags: [1]
+startingRepoRefs:
+  - github.com:acme/app@main
+  - {codeForge: github, owner: acme, repo: a/b, ref: abc}

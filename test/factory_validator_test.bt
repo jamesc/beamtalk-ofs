@@ -1,0 +1,221 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Decoded values and error details. The verdicts on whole sample trees are in
+/// `SpecVerdictsTest`.
+TestCase subclass: FactoryValidatorTest
+
+  definition: treeName =>
+    tree := (FactoryLoader load: "test/fixtures/spec/samples/{treeName}") unwrap
+    (FactoryValidator validate: tree) unwrap
+
+  /// The errors of one file with the given YAML.
+  errors: yaml kind: kind path: path =>
+    data := (YamlFile parse: yaml path: path lineOffset: 0 allowEmpty: true) unwrap
+    FactoryValidator check: (Resource kind: kind name: "x" path: path data: data body: "")
+
+  webhook: yaml => self errors: yaml kind: #webhook path: "webhooks/x.yaml"
+
+  testDocsFactory =>
+    f := (self definition: "docs") factory
+    self assert: f name equals: "acme-engineering"
+    self assert: (f repositories collect: [:r | r name]) equals: #("storefront", "payments-api")
+    self assert: (f mcpServers at: "linear") url equals: "https://mcp.linear.app/sse"
+    self assert: f integrations equals: #("slack", "linear")
+    self assert: f defaults runner equals: "linux-standard"
+    self assert: f defaults secrets equals: #("NPM_READ_TOKEN")
+    self assert: f scorerDefaults model equals: "claude-haiku-4-5"
+
+  testDocsBlueprint =>
+    b := (self definition: "docs") factory blueprint
+    self
+      assert: b start
+      equals: #(EdgeSpec stage: "triage" when: nil)
+    self
+      assert: (b stages collect: [:s | s name])
+      equals: #("handoff", "implement", "spec", "triage")
+    spec := b stages detect: [:s | s name =:= "spec"]
+    self assert: spec promptFile equals: "stages/spec.md"
+    self assert: spec prompt equals: nil
+    self assert: (spec gates collect: [:g | g name]) equals: #("infra_signoff")
+    self assert: (spec to collect: [:e | e stage]) equals: #("spec", "implement")
+
+  testDocsWorker =>
+    w := (self definition: "docs") workers first
+    self
+      assert: w name
+      equals: "implementer"
+    self
+      assert: w role
+      equals: #implement
+    self
+      assert: w spawnableBy
+      equals: nil
+    self
+      assert: w settings harness type
+      equals: "claude-code"
+    self
+      assert: w settings harness auth
+      equals: (HarnessAuthSpec source: #environment secretName: nil)
+    self
+      assert: (w prompt startsWith: "You are the Implementation worker")
+      equals: true
+
+  testDocsRunnerWebhookAndAutomation =>
+    d := self definition: "docs"
+    self assert: d runners first dockerImage equals: "node:22-bookworm"
+    self assert: d runners first vcpus equals: 4
+    self assert: d webhooks first authMode equals: #signature
+    self assert: d automations first triggers first provider equals: "github"
+    self assert: d automations first enabled equals: true
+
+  testDocsScorerAndBenchmark =>
+    d := self definition: "docs"
+    self assert: d scorers first slug equals: "code-quality"
+    self assert: d scorers first stages equals: #("implement")
+    self assert: (d scorers first labels collect: [:l | l score]) equals: #(1.0, 0.5, 0.0)
+    #[harnessed, modelled] := d suites first configurations asArray
+    self assert: harnessed workers first harness model equals: "claude-opus-4-6"
+    self assert: modelled workers first model equals: "claude-sonnet-4-6"
+    task := d tasks first
+    self
+      assert: task slug
+      equals: "fix-webhook-idempotency"
+    self
+      assert: task startingRepoRefs
+      equals: #(
+        RepoPinSpec
+          codeForge: "github.com"
+          owner: "acme-eng"
+          repo: "payments-api"
+          ref: "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+      )
+
+  testClearedIsNotInherited =>
+    #[lead, quiet] := (self definition: "cleared") workers asArray
+    self assert: lead role equals: #custom
+    self assert: lead settings equals: SettingsSpec new
+    self assert: quiet settings harness reasoningLevel equals: #clear
+    self assert: quiet settings harness auth equals: #clear
+    self assert: quiet settings harness type equals: nil
+    self assert: quiet settings secrets equals: #()
+    self assert: quiet settings mcpServers equals: #{}
+    self assert: quiet spawnableBy equals: #()
+
+  testHarnessTypeAndProviderStayOpen =>
+    d := self definition: "cleared"
+    self
+      assert: d factory defaults harness type
+      equals: "duo"
+    self
+      assert: (d automations first triggers collect: [:t | t provider])
+      equals: #("gitlab", "schedule")
+    self
+      assert: (d automations first triggers collect: [:t | t cron])
+      equals: #(nil, "@every 1h")
+
+  testRunnerNumbersAreIntegers =>
+    r := (self definition: "cleared") runners first
+    self assert: r vcpus equals: 2
+    self assert: r setupCommands equals: #("make")
+
+  testNestedScope =>
+    yaml := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{}\nblueprint:\n  worker: f\n  start: \{to: a}\n  stages:\n    a:\n      worker: w\n      start: \{to: b}\n      stages: \{b: \{worker: w, prompt: p, to: end}}\n      to: end\n"
+    data := (YamlFile parse: yaml path: "factory.yaml" lineOffset: 0 allowEmpty: false) unwrap
+    r := Resource kind: #factory name: "factory" path: "factory.yaml" data: data body: nil
+    d := (FactoryValidator validate: (FactoryTree root: "." resources: #(r))) unwrap
+    a := d factory blueprint stages first
+    self assert: a prompt equals: nil
+    self assert: a scope worker equals: "w"
+    self assert: a scope stages first prompt equals: "p"
+
+  testErrorNamesFileFieldAndRule =>
+    self
+      assert: (self webhook: "secretName: ''\n")
+      equals: #(
+        ValidationError
+          path: "webhooks/x.yaml"
+          field: "secretName"
+          rule: #type
+          message: "must be a non-empty string"
+      )
+
+  testDescribe =>
+    errs := self webhook: "enabled: true\n"
+    self
+      assert: errs first describe
+      equals: "webhooks/x.yaml: secretName: required field is missing"
+
+  testMessagesDoNotRepeatValues =>
+    errs := self webhook: "secretName: [hunter2]\nauthMode: hunter2\n"
+    self assert: errs size equals: 2
+    errs do: [:e | self deny: (e describe includesSubstring: "hunter2")]
+
+  testUnusualKeysAreQuoted =>
+    errs := self webhook: "secretName: S\na.b: 1\n'q""r': 1\n7: 1\n"
+    self assert: (errs collect: [:e | e field]) sort equals: #("[""a.b""]", "[""q\\""r""]", "[7]")
+
+  testUnknownBenchmarkFile =>
+    #("benchmarks/x/suite.yml", "benchmarks/x/notes.md", "benchmarks/x/tasks/a/b.yaml")
+      do: [:path |
+        errs := self errors: "name: n\n" kind: #benchmark path: path
+        self assert: (errs collect: [:e | e rule]) equals: #(#unknown_file)
+      ]
+
+  testFileWithoutName =>
+    task := "title: t\nprompt: p\nsuccessCriteria: s\n"
+    runner := "platform: \{linux: \{dockerImage: i}}\n"
+    errs := (self errors: "secretName: S\n" kind: #webhook path: "webhooks/.yaml")
+      ++ (self errors: runner kind: #runner path: "runners/.yaml")
+      ++ (self errors: "source: a/b\n" kind: #import path: "imports/.yaml")
+      ++ (self errors: task kind: #benchmark path: "benchmarks/x/tasks/.yaml")
+    self assert: (errs collect: [:e | e rule]) equals: #(#format, #format, #format, #format)
+    self assert: (self errors: task kind: #benchmark path: "benchmarks/x/tasks/a.yaml") equals: #()
+
+  /// The fields of the errors in the `mcpServers` of an otherwise valid worker.
+  mcpFields: servers =>
+    errs := self errors: "mcpServers: {servers}\n" kind: #worker path: "workers/x/worker.md"
+    errs collect: [:e | e field]
+
+  testKeysOfMixedTypes =>
+    keys := "\{b: v, 80: v, a: v, true: v, null: v, 1.5: v, [x]: v, \{y: z}: v}"
+    self
+      assert: (self mcpFields: "\{s: \{command: c, env: {keys}}}") sort
+      equals: #(
+        "mcpServers.s.env[1.5]", "mcpServers.s.env[80]", "mcpServers.s.env[<list>]",
+        "mcpServers.s.env[<mapping>]", "mcpServers.s.env[null]", "mcpServers.s.env[true]"
+      )
+
+  testFieldPathsHideValuesInKeys =>
+    self
+      assert: (self mcpFields: "\{s: \{url: ""http://h"", headers: \{\{Authorization: sk-1}}}}")
+      equals: #("mcpServers.s.headers[<mapping>]")
+    self
+      assert: (self mcpFields: "\{s: \{url: ""http://h"", headers: \{[Authorization, sk-1]}}}")
+      equals: #("mcpServers.s.headers[<list>]")
+    self
+      assert: (self mcpFields: "\{s: \{url: ""http://h"", headers: \{""Authorization:sk=1""}}}")
+      equals: #("mcpServers.s.headers[""Authorization...""]")
+    self
+      assert: (self mcpFields: "\{s: \{command: c, env: \{API_TOKEN=sk-1}}}")
+      equals: #("mcpServers.s.env[""API_TOKEN...""]")
+    self
+      assert: (self mcpFields: "\{s: \{command: c, env: \{""API_TOKEN=a\nsk-1""}}}")
+      equals: #("mcpServers.s.env[""API_TOKEN...""]")
+
+  testMissingFactoryFile =>
+    errs := (FactoryValidator validate: (FactoryTree root: "." resources: #())) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e path]) equals: #("factory.yaml")
+
+  testErrorsFromEveryFile =>
+    tree := (FactoryLoader load: "test/fixtures/spec/samples/broken") unwrap
+    errs := (FactoryValidator validate: tree) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self
+      assert: (errs collect: [:e | e path]) unique
+      equals: (tree resources collect: [:r | r path])

@@ -1,0 +1,20 @@
+schemaVersion: "0.1"
+repositories:
+  - owner: acme
+  - {owner: acme, name: app, deferred: "yes"}
+  - {owner: acme, name: app, deferred: "yes"}
+colour: blue
+secrets: [A, A]
+mcpServers:
+  both: {command: x, url: "https://example.com"}
+  neither: {}
+  stray: {url: "https://example.com", args: [a]}
+  my.server: {url: "ftp://example.com"}
+workerDefaults:
+  model: m
+  harness: {type: codex}
+agentDefaults: {}
+cloudProviders:
+  gcp: {projectNumber: 12}
+integrations: [{type: slack}, {type: ""}]
+scorerDefaults: {harness: {type: codex, model: m}}

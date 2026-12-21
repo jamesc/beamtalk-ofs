@@ -1,0 +1,38 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// BenchmarkTaskSpec — a decoded `benchmarks/<suite>/tasks/<slug>.yaml`.
+Value subclass: BenchmarkTaskSpec
+  field: path :: String = ""
+  field: suite :: String = ""
+  field: slug :: String = ""
+  field: title :: String = ""
+  field: prompt :: String = ""
+  field: successCriteria :: String = ""
+  field: tags :: List(String) = #()
+  field: startingRepoRefs :: List(RepoPinSpec) = #()
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: #("title", "prompt", "successCriteria", "tags", "startingRepoRefs"),
+      n require: #("title", "prompt", "successCriteria"),
+      n at: "title" check: [:v | v nonBlank],
+      n at: "prompt" check: [:v | v nonBlank],
+      n at: "successCriteria" check: [:v | v nonBlank],
+      n at: "tags" check: [:v | v list: [:i | i text]],
+      n at: "startingRepoRefs" check: [:v | v list: [:i | RepoPinSpec check: i]]
+    ) flatten
+
+  class from: n :: SpecNode resource: r :: Resource -> BenchmarkTaskSpec =>
+    file := (r path splitOn: "/") last
+    pins := (n has: "startingRepoRefs") ifTrue: [(n child: "startingRepoRefs") items] ifFalse: [#()]
+    BenchmarkTaskSpec new: #{
+      #path => r path,
+      #suite => r name,
+      #slug => file take: file size - 5,
+      #title => n get: "title",
+      #prompt => n get: "prompt",
+      #successCriteria => n get: "successCriteria",
+      #tags => n get: "tags" ifAbsent: #(),
+      #startingRepoRefs => pins collect: [:p | RepoPinSpec from: p]
+    }

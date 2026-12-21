@@ -19,7 +19,8 @@ Object subclass: YamlFile
       lineOffset: offset :: Integer
       allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
     // yamerl can loop on unfinished input without a final newline.
-    text := (self stripBom: source) ++ (String fromCodePoint: 10)
+    // Adding a second one would change a block scalar that keeps them (`|+`).
+    text := self endLine: (self stripBom: source)
     (self isBlank: text) ifTrue: [^self empty: path allowEmpty: allowEmpty]
     dupes := (Ofs duplicateKeys: text) collect: [:d |
       #{#key => key, #line => line} := d
@@ -94,6 +95,11 @@ Object subclass: YamlFile
   /// True when `text` has no content: only blank lines and `#` comments.
   class isBlank: text :: String -> Boolean =>
     (text lines select: [:l | l trim isEmpty not and: [(l trim startsWith: "#") not]]) isEmpty
+
+  /// `text` with a final newline.
+  class endLine: text :: String -> String =>
+    nl := String fromCodePoint: 10
+    (text endsWith: nl) ifTrue: [text] ifFalse: [text ++ nl]
 
   /// `content` without a leading byte-order mark.
   class stripBom: content :: String -> String =>

@@ -1,0 +1,261 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SpecNode — one value of a parsed file, with the place it came from.
+///
+/// The decoders are pairs of class methods over a node: `check:` returns every
+/// broken rule as a `List(ValidationError)`, and `from:` builds the typed
+/// value. `from:` may only be called on a node whose `check:` came back empty.
+///
+/// The methods here are the rules the spec's schemas are made of. Each returns
+/// a list of errors, empty when the rule holds.
+Value subclass: SpecNode
+  field: path :: String = ""
+  field: field :: String = ""
+  field: value :: Dynamic = nil
+
+  /// The root node of a loaded file.
+  class of: r :: Resource -> SpecNode =>
+    SpecNode path: r path field: "" value: r data
+
+  // --- Navigation -----------------------------------------------------------
+
+  /// True when the mapping has the key, even with a null value.
+  has: key :: String -> Boolean => self.value includesKey: key
+
+  /// The raw value of a key; nil when it is absent or null.
+  get: key :: String -> Dynamic => self get: key ifAbsent: nil
+
+  /// The raw value of a key, or `default` when it is absent.
+  get: key :: String ifAbsent: default -> Dynamic =>
+    self.value at: key ifAbsent: [default]
+
+  /// The node under a key; its value is nil when the key is absent.
+  child: key -> SpecNode =>
+    SpecNode path: self.path field: (self fieldFor: key) value: (self.value at: key ifAbsent: [nil])
+
+  /// The result of `block` on the node under `key`, or nil when that is absent
+  /// or null.
+  build: key :: String with: block -> Dynamic =>
+    (self get: key) isNil ifTrue: [nil] ifFalse: [block value: (self child: key)]
+
+  /// The nodes of a list value.
+  items -> List(SpecNode) =>
+    out := #()
+    i := 0
+    self.value do: [:v |
+      out := out addFirst: (SpecNode path: self.path field: "{self.field}[{i}]" value: v)
+      i := i + 1
+    ]
+    out reversed
+
+  /// The nodes under every key of a mapping, as `#[key, node]`, by key.
+  ///
+  /// The file's own order is not known here: the parser returns a map. Keys
+  /// that are not strings come last. They are ordered by how they print,
+  /// because keys of different types cannot be compared.
+  entries -> List(Array) =>
+    keys := self.value keys
+    texts := keys select: [:k | k isKindOf: String]
+    others := keys reject: [:k | k isKindOf: String]
+    ordered := texts sort ++ (others sort: [:a :b | a printString <= b printString])
+    ordered collect: [:k | #[k, self child: k]]
+
+  /// The field path of `key` under this node. A key that is not a plain name
+  /// is quoted, so that `a.b` is not read as two steps.
+  ///
+  /// A slip in the YAML can turn a value, perhaps a secret, into part of a key:
+  /// `{TOKEN=abc}` is a key with no value, and `{{TOKEN: abc}}` has a mapping
+  /// as its key. So a key is cut at its first `=` or `:`, and a list or mapping
+  /// is not shown at all.
+  fieldFor: key -> String =>
+    key match: [
+      k :: String -> self fieldForText: k;
+      nil -> "{self.field}[null]";
+      _ :: Dictionary -> "{self.field}[<mapping>]";
+      _ :: List -> "{self.field}[<list>]";
+      k -> "{self.field}[{k printString}]"
+    ]
+
+  fieldForText: key :: String -> String =>
+    (key matchesRegex: "^[A-Za-z0-9_-]+\\z")
+      ifTrue: [^self.field isEmpty ifTrue: [key] ifFalse: ["{self.field}.{key}"]]
+    shown := key replaceRegex: "(?s)[=:].*" with: "..."
+    quoted := (shown replaceAll: "\\" with: "\\\\") replaceAll: """" with: "\\"""
+    "{self.field}[""{quoted}""]"
+
+  // --- Errors ---------------------------------------------------------------
+
+  /// One error about this node.
+  fail: rule :: Symbol message: message :: String -> List(ValidationError) =>
+    #(ValidationError path: self.path field: self.field rule: rule message: message)
+
+  /// One error about the field `key` of this mapping.
+  fail: key rule: rule :: Symbol message: message :: String -> List(ValidationError) =>
+    #(ValidationError path: self.path field: (self fieldFor: key) rule: rule message: message)
+
+  // --- Rules for a mapping's fields -------------------------------------------
+
+  /// Every key is in `names` or is an `x-` extension.
+  allow: names :: List(String) -> List(ValidationError) =>
+    self.value keys flatMap: [:k |
+      known := (names includes: k) or: [(k isKindOf: String) and: [k startsWith: "x-"]]
+      known ifTrue: [#()] ifFalse: [self fail: k rule: #unknown_field message: "unknown field"]
+    ]
+
+  /// Every key in `names` is present.
+  require: names :: List(String) -> List(ValidationError) =>
+    names flatMap: [:k |
+      (self has: k)
+        ifTrue: [#()]
+        ifFalse: [self fail: k rule: #required message: "required field is missing"]
+    ]
+
+  /// No key in `names` is present.
+  forbid: names :: List(String) because: reason :: String -> List(ValidationError) =>
+    names flatMap: [:k |
+      (self has: k) ifTrue: [self fail: k rule: #exclusive message: reason] ifFalse: [#()]
+    ]
+
+  /// At most one of `names` is present; one error for each after the first.
+  atMostOne: names :: List(String) -> List(ValidationError) =>
+    present := names select: [:k | self has: k]
+    present isEmpty ifTrue: [^#()]
+    self forbid: present rest because: "cannot be combined with `{present first}`"
+
+  /// Exactly one of `names` is present.
+  exactlyOne: names :: List(String) -> List(ValidationError) =>
+    (names anySatisfy: [:k | self has: k])
+      ifTrue: [self atMostOne: names]
+      ifFalse: [self fail: #required message: "needs one of `{names join: "`, `"}`"]
+
+  /// The errors of `block` on the node under `key`; none when it is absent.
+  at: key :: String check: block -> List(ValidationError) =>
+    (self has: key) ifTrue: [block value: (self child: key)] ifFalse: [#()]
+
+  // --- Rules for this value -------------------------------------------------
+  isText -> Boolean => self.value isKindOf: String
+
+  text -> List(ValidationError) =>
+    self isText ifTrue: [#()] ifFalse: [self fail: #type message: "must be a string"]
+
+  nullableText -> List(ValidationError) =>
+    self.value isNil ifTrue: [#()] ifFalse: [self text]
+
+  nonBlank -> List(ValidationError) =>
+    (self isText and: [SpecPattern isNonBlank: self.value])
+      ifTrue: [#()]
+      ifFalse: [self fail: #type message: "must be a non-empty string"]
+
+  nullableNonBlank -> List(ValidationError) =>
+    self.value isNil ifTrue: [#()] ifFalse: [self nonBlank]
+
+  /// A string for which `test` is true; `form` describes it.
+  matching: test form: form :: String -> List(ValidationError) =>
+    self isText ifFalse: [^self text]
+    (test value: self.value) ifTrue: [#()] ifFalse: [self fail: #format message: "must be {form}"]
+
+  boolean -> List(ValidationError) =>
+    (self.value isKindOf: Boolean)
+      ifTrue: [#()]
+      ifFalse: [self fail: #type message: "must be true or false"]
+
+  oneOf: allowed :: List(String) -> List(ValidationError) =>
+    (allowed includes: self.value)
+      ifTrue: [#()]
+      ifFalse: [self fail: #enum message: "must be one of: {allowed join: ", "}"]
+
+  /// A whole number of at least 1. As in JSON Schema, `4.0` is whole.
+  positiveInteger -> List(ValidationError) =>
+    v := self.value
+    whole := (v isKindOf: Integer) or: [(v isKindOf: Float) and: [v == v truncated]]
+    whole ifFalse: [^self fail: #type message: "must be a whole number"]
+    v >= 1 ifTrue: [#()] ifFalse: [self fail: #range message: "must be at least 1"]
+
+  numberFrom: low :: Integer to: high :: Integer -> List(ValidationError) =>
+    v := self.value
+    ((v isKindOf: Integer) or: [v isKindOf: Float])
+      ifFalse: [^self fail: #type message: "must be a number"]
+    (v >= low and: [v <= high])
+      ifTrue: [#()]
+      ifFalse: [self fail: #range message: "must be between {low} and {high}"]
+
+  /// A mapping whose errors are those of `block`.
+  mapping: block -> List(ValidationError) =>
+    (self.value isKindOf: Dictionary)
+      ifTrue: [block value: self]
+      ifFalse: [self fail: #type message: "must be a mapping"]
+
+  /// A mapping with any string keys; `block` checks each `key` and `node`.
+  entries: block -> List(ValidationError) =>
+    self mapping: [:m |
+      m entries flatMap: [:entry |
+        #[key, node] := entry
+        (key isKindOf: String)
+          ifTrue: [block value: key value: node]
+          ifFalse: [node fail: #type message: "key must be a string; put it in quotes"]
+      ]
+    ]
+
+  /// A mapping of any strings to strings.
+  textMap -> List(ValidationError) => self entries: [:_k :n | n text]
+
+  /// A list of at least `min` entries, each checked by `block`.
+  list: block min: min :: Integer -> List(ValidationError) =>
+    (self.value isKindOf: List) ifFalse: [^self fail: #type message: "must be a list"]
+    short := self.value size < min
+      ifTrue: [self fail: #range message: "must have at least {min} {self entryWord: min}"]
+      ifFalse: [#()]
+    short ++ (self items flatMap: block)
+
+  entryWord: n :: Integer -> String =>
+    n =:= 1 ifTrue: ["entry"] ifFalse: ["entries"]
+
+  list: block -> List(ValidationError) => self list: block min: 0
+
+  /// As `list:min:`, and no entry repeats an earlier one.
+  uniqueList: block min: min :: Integer -> List(ValidationError) =>
+    (self list: block min: min) ++ self repeats
+
+  uniqueList: block -> List(ValidationError) => self uniqueList: block min: 0
+
+  repeats -> List(ValidationError) =>
+    (self.value isKindOf: List) ifFalse: [^#()]
+    seen := Set new
+    repeated := #()
+    self items do: [:n |
+      (seen includes: n value) ifTrue: [repeated := repeated addFirst: n]
+      seen := seen add: n value
+    ]
+    repeated reversed flatMap: [:n | n fail: #duplicate message: "repeats an earlier entry"]
+
+  // --- Rules the resources share -----------------------------------------------
+
+  /// A reference to a worker. Warp's hosted workers do not exist here.
+  workerRef -> List(ValidationError) => self nonBlank ++ self notWarp
+
+  /// A reference to a runner; null inherits.
+  runnerRef -> List(ValidationError) => self nullableNonBlank ++ self notWarp
+
+  notWarp -> List(ValidationError) =>
+    (self isText and: [self.value startsWith: "warp/"])
+      ifTrue: [self fail: #unsupported message: "Warp-hosted components are not supported"]
+      ifFalse: [#()]
+
+  /// An `extends` field, whatever it refers to.
+  noExtends -> List(ValidationError) =>
+    warp := self notWarp
+    warp isEmpty ifFalse: [^warp]
+    self fail: #unsupported message: "shared components (`extends`) are not supported yet"
+
+  /// A `hooks` field. An empty list asks for nothing, so it is accepted.
+  noHooks -> List(ValidationError) =>
+    self.value =:= #() ifTrue: [^#()]
+    (self.value isKindOf: List)
+      ifTrue: [self fail: #unsupported message: "hooks are not supported: they cannot be enforced"]
+      ifFalse: [self fail: #type message: "must be a list"]
+
+  /// A `networkPolicy` field. Null means no policy.
+  noNetworkPolicy -> List(ValidationError) =>
+    self.value isNil ifTrue: [^#()]
+    self fail: #unsupported message: "network policies are not supported: they cannot be enforced"

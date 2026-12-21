@@ -1,0 +1,42 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// RuleCasesTest — holds `ofs` to `test/fixtures/spec/rules.tsv`, a table of
+/// small files that each break one rule, or sit just inside it.
+/// `scripts/cross_check.py` holds the spec's own schemas to the same table.
+TestCase subclass: RuleCasesTest
+
+  /// The resource kind and path for a kind in the table.
+  place: kind =>
+    kind match: [
+      "factory" -> #[#factory, "factory.yaml"];
+      "worker" -> #[#worker, "workers/x/worker.md"];
+      "automation" -> #[#automation, "automations/x/automation.md"];
+      "runner" -> #[#runner, "runners/x.yaml"];
+      "webhook" -> #[#webhook, "webhooks/x.yaml"];
+      "scorer" -> #[#scorer, "scorers/x/scorer.md"];
+      "import" -> #[#import, "imports/x.yaml"];
+      "benchmark-suite" -> #[#benchmark, "benchmarks/x/suite.yaml"];
+      "benchmark-task" -> #[#benchmark, "benchmarks/x/tasks/x.yaml"]
+    ]
+
+  errors: kind yaml: yaml =>
+    #[resourceKind, path] := self place: kind
+    data := (YamlFile parse: yaml path: path lineOffset: 0 allowEmpty: true) unwrap
+    r := Resource kind: resourceKind name: "x" path: path data: data body: ""
+    (FactoryValidator check: r) collect: [:e | "{e field}:{e rule asString}"]
+
+  /// Every row of the table that `ofs` gets wrong, with what it reported.
+  wrong: rows =>
+    rows flatMap: [:l |
+      #[kind, expected, yaml] := (l splitOn: "\t") asArray
+      wanted := expected =:= "ok" ifTrue: [#()] ifFalse: [expected splitOn: "; "]
+      actual := self errors: kind yaml: yaml
+      actual sort =:= wanted sort ifTrue: [#()] ifFalse: [#("{l} => {actual join: "; "}")]
+    ]
+
+  testEveryRule =>
+    text := (File readAll: "test/fixtures/spec/rules.tsv") unwrap
+    rows := text lines reject: [:l | l isEmpty or: [l startsWith: "#"]]
+    self assert: rows size > 500
+    self assert: (self wrong: rows) equals: #()

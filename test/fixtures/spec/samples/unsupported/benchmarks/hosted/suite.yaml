@@ -1,0 +1,2 @@
+name: Hosted
+worker: warp/core/task-worker

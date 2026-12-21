@@ -1,0 +1,63 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// RepoPinSpec — a repository pinned to a commit, for a benchmark task.
+///
+/// `ref` is a full 40-digit commit SHA. In the file it is a mapping or the
+/// shorthand `<host>:<owner>/<repo>@<sha>`; `codeForge` holds the shorthand's
+/// host as written, e.g. `github.com`.
+Value subclass: RepoPinSpec
+  field: codeForge :: String = ""
+  field: owner :: String = ""
+  field: repo :: String = ""
+  field: ref :: String = ""
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node value match: [
+      _ :: String ->
+        node
+          matching: [:s | SpecPattern isRepoPin: s]
+          form: "<host>:<owner>/<repo>@<commit-sha>, with a 40-digit SHA";
+      _ :: Dictionary -> self checkMapping: node;
+      _ -> node fail: #type message: "must be a string or a mapping"
+    ]
+
+  class checkMapping: n :: SpecNode -> List(ValidationError) =>
+    known := #("codeForge", "owner", "repo", "ref")
+    #(
+      n allow: known,
+      n require: known,
+      n at: "codeForge" check: [:v | v nonBlank],
+      n
+        at: "owner"
+        check: [:v |
+          v matching: [:s | SpecPattern isRepoOwner: s] form: "an owner such as acme or acme/team"
+        ],
+      n
+        at: "repo"
+        check: [:v | v matching: [:s | SpecPattern isRepoName: s] form: "a repository name"],
+      n
+        at: "ref"
+        check: [:v | v matching: [:s | SpecPattern isCommitSha: s] form: "a 40-digit commit SHA"]
+    ) flatten
+
+  class from: n :: SpecNode -> RepoPinSpec =>
+    n isText
+      ifTrue: [self parse: n value]
+      ifFalse: [
+        RepoPinSpec
+          codeForge: (n get: "codeForge")
+          owner: (n get: "owner")
+          repo: (n get: "repo")
+          ref: (n get: "ref")
+      ]
+
+  class parse: text :: String -> RepoPinSpec =>
+    #[host, rest] := (text splitOn: ":") asArray
+    #[path, ref] := (rest splitOn: "@") asArray
+    segments := path splitOn: "/"
+    RepoPinSpec
+      codeForge: host
+      owner: ((segments take: segments size - 1) join: "/")
+      repo: segments last
+      ref: ref

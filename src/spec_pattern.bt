@@ -1,0 +1,72 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SpecPattern — the string formats the spec's JSON Schemas use.
+///
+/// The schemas' patterns are ECMAScript. Two differences from PCRE matter:
+/// `\s` there includes Unicode spaces and the byte-order mark, and `$` never
+/// matches before a final newline. The patterns here spell out both.
+Object subclass: SpecPattern
+
+  /// The characters of ECMAScript's `\s`, for use inside `[...]`.
+  class ws -> String =>
+    "\\x09-\\x0d\\x20\\x\{a0}\\x\{1680}\\x\{2000}-\\x\{200a}\\x\{2028}\\x\{2029}\\x\{202f}\\x\{205f}\\x\{3000}\\x\{feff}"
+
+  /// True when `s` has a character that is not whitespace.
+  class isNonBlank: s :: String -> Boolean => s matchesRegex: "[^{self ws}]"
+
+  class isHttpUrl: s :: String -> Boolean =>
+    s matchesRegex: "^[{self ws}]*[hH][tT][tT][pP][sS]?://[^/{self ws}]"
+
+  /// A five-field cron expression or a descriptor (`@daily`, `@every 1h`).
+  class isCron: s :: String -> Boolean =>
+    sp := "[{self ws}]"
+    ns := "[^{self ws}]"
+    named := "@(annually|yearly|monthly|weekly|daily|midnight|hourly)"
+    s matchesRegex: "^{sp}*({named}|@every{sp}+{ns}+|({ns}+{sp}+)\{4}{ns}+){sp}*\\z"
+
+  /// `<host>:<owner>/<repo>@<commit-sha>`, with a 40-digit SHA.
+  class isRepoPin: s :: String -> Boolean =>
+    seg := "[^{self ws}/:@]+"
+    s matchesRegex: "^{seg}:{seg}(/{seg})+@[0-9a-fA-F]\{40}\\z"
+
+  /// One or more `/`-joined segments.
+  class isRepoOwner: s :: String -> Boolean =>
+    seg := "[^{self ws}/:@]+"
+    s matchesRegex: "^{seg}(/{seg})*\\z"
+
+  class isRepoName: s :: String -> Boolean =>
+    s matchesRegex: "^[^{self ws}/:@]+\\z"
+
+  class isCommitSha: s :: String -> Boolean =>
+    s matchesRegex: "^[0-9a-fA-F]\{40}\\z"
+
+  /// `[<host>:]<owner>/<repo>[@<ref>]`; a 64-digit SHA is not a valid ref.
+  class isImportSource: s :: String -> Boolean =>
+    ws := self ws
+    form := "^[{ws}]*([^{ws}:@/]+[{ws}]*:[{ws}]*)?[^@/:{ws}][^@:]*/[^@/:]+(@[^@]+)?\\z"
+    (s matchesRegex: form) and: [(s matchesRegex: "@[{ws}]*[0-9a-f]\{64}[{ws}]*\\z") not]
+
+  class isImportOwner: s :: String -> Boolean =>
+    (self isNonBlank: s) and: [s matchesRegex: "^[^@:]+\\z"]
+
+  class isImportRepo: s :: String -> Boolean =>
+    (self isNonBlank: s) and: [s matchesRegex: "^[^/@:]+\\z"]
+
+  /// A branch, a tag or a commit SHA, but not a 64-digit one.
+  class isImportRef: s :: String -> Boolean =>
+    ws := self ws
+    (s matchesRegex: "^[{ws}]*[^{ws}:-][^{ws}:]*[{ws}]*\\z")
+      and: [(s matchesRegex: "^[{ws}]*[0-9a-f]\{64}[{ws}]*\\z") not]
+
+  /// A directory within a repository: relative, with no `..`, `\` or `:`.
+  class isImportPath: s :: String -> Boolean =>
+    s isNotEmpty and: [(s matchesRegex: "^/|\\\\|:|(^|/)\\.\\.(/|\\z)") not]
+
+  /// A space-free shared component name.
+  class isPlainName: s :: String -> Boolean =>
+    (s matchesRegex: "^[^/\\\\:*?\\[\\]{self ws}]+\\z") and: [(#(".", "..") includes: s) not]
+
+  /// An entry of an import's `include` or `exclude` list (skills excepted).
+  class isSelector: s :: String -> Boolean =>
+    (self isNonBlank: s) and: [(s matchesRegex: "[/\\\\:]|^\\.\\.?\\z") not]

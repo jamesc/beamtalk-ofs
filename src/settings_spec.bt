@@ -1,0 +1,62 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SettingsSpec — the execution settings that cascade from `factory.yaml` to
+/// a worker to an automation, and from `scorerDefaults` to a scorer.
+///
+/// A nil field was not set at this level, or was null, and is inherited. An
+/// empty `secrets` or `mcpServers` was set, and replaces the inherited one.
+/// At most one of `model` and `harness` is set. A scorer has no harness.
+Value subclass: SettingsSpec
+  field: model :: String | Nil = nil
+  field: harness :: HarnessSpec | Nil = nil
+  field: runner :: String | Nil = nil
+  field: secrets :: List(String) | Nil = nil
+  field: mcpServers :: Dictionary(String, McpServerSpec) | Nil = nil
+
+  /// The rules for `workerDefaults` (or `agentDefaults`).
+  class checkWorkerDefaults: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("model", "harness", "runner", "secrets", "mcpServers", "hooks"),
+        n atMostOne: #("model", "harness"),
+        n at: "model" check: [:v | v nonBlank],
+        n at: "harness" check: [:v | HarnessSpec checkDefault: v],
+        n at: "hooks" check: [:v | v noHooks],
+        self checkShared: n
+      ) flatten
+    ]
+
+  class checkScorerDefaults: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("model", "runner", "secrets", "mcpServers"),
+        n at: "model" check: [:v | v nonBlank],
+        self checkShared: n
+      ) flatten
+    ]
+
+  /// The rules for a worker's or automation's own settings fields.
+  class checkOverrides: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n atMostOne: #("model", "harness"),
+      n at: "model" check: [:v | v nullableNonBlank],
+      n at: "harness" check: [:v | HarnessSpec checkOverride: v],
+      self checkShared: n
+    ) flatten
+
+  /// The fields whose rules are the same at every level.
+  class checkShared: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n at: "runner" check: [:v | v runnerRef],
+      n at: "secrets" check: [:v | v list: [:i | i nonBlank]],
+      n at: "mcpServers" check: [:v | McpServerSpec checkMap: v]
+    ) flatten
+
+  class from: n :: SpecNode -> SettingsSpec =>
+    SettingsSpec
+      model: (n get: "model")
+      harness: (n build: "harness" with: [:h | HarnessSpec from: h])
+      runner: (n get: "runner")
+      secrets: (n get: "secrets")
+      mcpServers: (McpServerSpec mapFrom: n)

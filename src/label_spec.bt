@@ -1,0 +1,22 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// LabelSpec — an answer a scorer may give, and the score it stands for.
+Value subclass: LabelSpec
+  field: value :: String = ""
+  field: score :: Number = 0
+  field: description :: String | Nil = nil
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("value", "score", "description"),
+        n require: #("value", "score"),
+        n at: "value" check: [:v | v nonBlank],
+        n at: "score" check: [:v | v numberFrom: 0 to: 1],
+        n at: "description" check: [:v | v nullableText]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> LabelSpec =>
+    LabelSpec value: (n get: "value") score: (n get: "score") description: (n get: "description")

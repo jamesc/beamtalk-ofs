@@ -1,0 +1,30 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// HarnessAuthSpec — where a harness gets its credentials: a named secret, or
+/// the environment.
+Value subclass: HarnessAuthSpec
+  field: source :: #secret | #environment = #environment
+  field: secretName :: String | Nil = nil
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node value isNil ifTrue: [^#()]
+    node mapping: [:n |
+      #(
+        n allow: #("source", "secretName"),
+        n require: #("source"),
+        n at: "source" check: [:v | v oneOf: #("secret", "environment")],
+        (n get: "source") match: [
+          "secret" -> n require: #("secretName");
+          "environment" ->
+            n forbid: #("secretName") because: "not allowed when `source` is environment";
+          _ -> #()
+        ],
+        n at: "secretName" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> HarnessAuthSpec =>
+    HarnessAuthSpec
+      source: ((n get: "source") =:= "secret" ifTrue: [#secret] ifFalse: [#environment])
+      secretName: (n get: "secretName")

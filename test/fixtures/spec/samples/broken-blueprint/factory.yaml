@@ -1,0 +1,25 @@
+schemaVersion: "0.2.0"
+name: demo
+repositories:
+  - owner: acme
+    name: app
+workerDefaults: {model: m}
+blueprint:
+  worker: lead
+  params: {}
+  start: {to: []}
+  stages:
+    end: {worker: a, prompt: p, to: end}
+    a/b: {worker: a, prompt: p, to: end}
+    empty: {worker: a, to: end}
+    both:
+      worker: a
+      prompt: p
+      stages: {}
+      to: end
+    nested:
+      worker: a
+      stages:
+        leaf: {prompt: {path: x}, to: 3, gates: {ok: {prompt: p}}}
+      to:
+        - {stage: end}

@@ -1,0 +1,45 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// WebhookSpec — a decoded `webhooks/<name>.yaml`.
+///
+/// `signatureScheme` is set exactly when `authMode` is `#signature`.
+Value subclass: WebhookSpec
+  field: path :: String = ""
+  field: name :: String = ""
+  field: authMode :: #token | #urlToken | #signature = #token
+  field: signatureScheme :: String | Nil = nil
+  field: secretName :: String = ""
+  field: deliveryIdHeader :: String | Nil = nil
+  field: enabled :: Boolean = true
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: #("authMode", "signatureScheme", "secretName", "deliveryIdHeader", "enabled"),
+      n require: #("secretName"),
+      (n get: "authMode") =:= "signature"
+        ifTrue: [n require: #("signatureScheme")]
+        ifFalse: [
+          n forbid: #("signatureScheme") because: "only allowed when `authMode` is signature"
+        ],
+      n at: "authMode" check: [:v | v oneOf: #("token", "url-token", "signature")],
+      n at: "signatureScheme" check: [:v | v nonBlank],
+      n at: "secretName" check: [:v | v nonBlank],
+      n at: "deliveryIdHeader" check: [:v | v nonBlank],
+      n at: "enabled" check: [:v | v boolean]
+    ) flatten
+
+  class from: n :: SpecNode resource: r :: Resource -> WebhookSpec =>
+    WebhookSpec new: #{
+      #path => r path,
+      #name => r name,
+      #authMode => (n get: "authMode") match: [
+        "signature" -> #signature;
+        "url-token" -> #urlToken;
+        _ -> #token
+      ],
+      #signatureScheme => n get: "signatureScheme",
+      #secretName => n get: "secretName",
+      #deliveryIdHeader => n get: "deliveryIdHeader",
+      #enabled => n get: "enabled" ifAbsent: true
+    }

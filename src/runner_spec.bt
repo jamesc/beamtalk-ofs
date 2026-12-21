@@ -1,0 +1,107 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// RunnerSpec — a decoded `runners/<name>.yaml`: a Linux sandbox.
+///
+/// macOS and Windows runners are rejected, so `dockerImage` is always set. A
+/// null setup command does nothing and is dropped. `vcpus` and `memoryGb` are
+/// both set or both nil. `arch` is `x86_64`, `aarch64` or nil.
+Value subclass: RunnerSpec
+  field: path :: String = ""
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: dockerImage :: String = ""
+  field: registryCredentialSecretName :: String | Nil = nil
+  field: arch :: String | Nil = nil
+  field: vcpus :: Integer | Nil = nil
+  field: memoryGb :: Integer | Nil = nil
+  field: computerUse :: Boolean = false
+  field: setupCommands :: List(String) = #()
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: #(
+        "extends", "description", "setupCommands", "instanceShape", "capabilities", "platform"
+      ),
+      (n has: "extends") ifTrue: [#()] ifFalse: [self checkOwnPlatform: n],
+      n at: "extends" check: [:v | v noExtends],
+      n at: "description" check: [:v | v nullableText],
+      n at: "setupCommands" check: [:v | v list: [:i | i nullableText]],
+      n at: "instanceShape" check: [:v | self checkShape: v],
+      n at: "capabilities" check: [:v | self checkCapabilities: v],
+      n at: "platform" check: [:v | self checkPlatform: v]
+    ) flatten
+
+  /// What each operating system needs in `platform` when nothing is inherited.
+  class checkOwnPlatform: n :: SpecNode -> List(ValidationError) =>
+    (n has: "platform") ifFalse: [^n require: #("platform")]
+    p := n child: "platform"
+    (p value isKindOf: Dictionary) ifFalse: [^#()]
+    (p get: "os" ifAbsent: "linux") match: [
+      "linux" ->
+        (p require: #("linux")) ++ (p forbid: #("mac") because: "not allowed for a Linux runner");
+      "macos" -> p forbid: #("linux") because: "not allowed for a macOS runner";
+      "windows" -> p forbid: #("linux", "mac") because: "not allowed for a Windows runner";
+      _ -> #()
+    ]
+
+  class checkShape: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("vcpus", "memoryGb"),
+        n require: #("vcpus", "memoryGb"),
+        n at: "vcpus" check: [:v | v positiveInteger],
+        n at: "memoryGb" check: [:v | v positiveInteger]
+      ) flatten
+    ]
+
+  class checkCapabilities: node :: SpecNode -> List(ValidationError) =>
+    node
+      mapping: [:n | (n allow: #("computerUse")) ++ (n at: "computerUse" check: [:v | v boolean])]
+
+  class checkPlatform: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("os", "arch", "linux", "mac"),
+        n at: "os" check: [:v | self checkOs: v],
+        n at: "arch" check: [:v | v oneOf: #("x86_64", "aarch64")],
+        n at: "linux" check: [:v | self checkLinux: v],
+        n at: "mac" check: [:v | self checkMac: v]
+      ) flatten
+    ]
+
+  class checkOs: v :: SpecNode -> List(ValidationError) =>
+    v value match: [
+      "macos" -> v fail: #unsupported message: "macOS runners are not supported";
+      "windows" -> v fail: #unsupported message: "Windows runners are not supported";
+      _ -> v oneOf: #("linux", "macos", "windows")
+    ]
+
+  class checkLinux: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("dockerImage", "registryCredentialSecretName"),
+        n require: #("dockerImage"),
+        n at: "dockerImage" check: [:v | v nonBlank],
+        n at: "registryCredentialSecretName" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class checkMac: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n | (n allow: #("version")) ++ (n at: "version" check: [:v | v nonBlank])]
+
+  class from: n :: SpecNode resource: r :: Resource -> RunnerSpec =>
+    platform := n child: "platform"
+    linux := platform child: "linux"
+    RunnerSpec new: #{
+      #path => r path,
+      #name => r name,
+      #description => n get: "description",
+      #dockerImage => linux get: "dockerImage",
+      #registryCredentialSecretName => linux get: "registryCredentialSecretName",
+      #arch => platform get: "arch",
+      #vcpus => n build: "instanceShape" with: [:s | (s get: "vcpus") truncated],
+      #memoryGb => n build: "instanceShape" with: [:s | (s get: "memoryGb") truncated],
+      #computerUse => (n build: "capabilities" with: [:c | c get: "computerUse"]) =:= true,
+      #setupCommands => (n get: "setupCommands" ifAbsent: #()) reject: [:c | c isNil]
+    }

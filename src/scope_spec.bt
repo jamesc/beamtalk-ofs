@@ -1,0 +1,78 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ScopeSpec — a blueprint, or a stage's nested scope: a graph of stages
+/// driven by one worker.
+///
+/// `start` holds the entry edges. `stages` is ordered by name, not by position
+/// in the file, which the YAML parser does not keep.
+Value subclass: ScopeSpec
+  field: worker :: String = ""
+  field: start :: List(EdgeSpec) = #()
+  field: stages :: List(StageSpec) = #()
+
+  /// The fields that customise a shared blueprint. They are only allowed next
+  /// to `extends`, which is itself rejected, so their values are not checked.
+  class extensionFields -> List(String) =>
+    #("params", "staffing", "workers", "gateOverrides")
+
+  /// The rules for `blueprint` in `factory.yaml`.
+  class checkBlueprint: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("extends", "worker", "start", "stages") ++ self extensionFields,
+        (n has: "extends")
+          ifTrue: [
+            n
+              forbid: #("worker", "start", "stages")
+              because: "comes from the shared blueprint when `extends` is set"
+          ]
+          ifFalse: [(n require: #("worker", "start", "stages")) ++ (self forbidExtension: n)],
+        n at: "extends" check: [:v | v noExtends],
+        n at: "worker" check: [:v | v workerRef],
+        self checkGraph: n
+      ) flatten
+    ]
+
+  class forbidExtension: n :: SpecNode -> List(ValidationError) =>
+    n forbid: self extensionFields because: "only allowed with `extends`"
+
+  /// The rules for `start` and `stages`, where present.
+  class checkGraph: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n at: "start" check: [:v | self checkStart: v],
+      n at: "stages" check: [:v | self checkStages: v]
+    ) flatten
+
+  class checkStart: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("to"),
+        n require: #("to"),
+        n at: "to" check: [:v | EdgeSpec checkEdges: v]
+      ) flatten
+    ]
+
+  class checkStages: node :: SpecNode -> List(ValidationError) =>
+    none := node value =:= #{}
+      ifTrue: [node fail: #range message: "must have at least 1 entry"]
+      ifFalse: [#()]
+    none ++ (node entries: [:name :n | (self checkName: name of: n) ++ (StageSpec check: n)])
+
+  class checkName: name :: String of: n :: SpecNode -> List(ValidationError) =>
+    (#("start", "end", "foreman") includes: name)
+      ifTrue: [^n fail: #format message: "`{name}` is a reserved stage name"]
+    ((SpecPattern isNonBlank: name) and: [(name includesSubstring: "/") not])
+      ifTrue: [#()]
+      ifFalse: [n fail: #format message: "stage name must not be empty or contain `/`"]
+
+  /// The scope held by a mapping with `worker`, `start` and `stages`.
+  class from: n :: SpecNode -> ScopeSpec =>
+    ScopeSpec
+      worker: (n get: "worker")
+      start: (EdgeSpec listFrom: ((n child: "start") child: "to"))
+      stages: ((n child: "stages") entries collect: [:entry |
+        #[name, stage] := entry
+        StageSpec named: name from: stage
+      ]
+      )

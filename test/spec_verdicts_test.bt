@@ -1,0 +1,48 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SpecVerdictsTest — holds `ofs` to the verdicts recorded for the samples in
+/// `test/fixtures/spec`. `scripts/cross_check.py` holds the spec's own JSON
+/// Schemas to the same file.
+TestCase subclass: SpecVerdictsTest
+
+  samples => "test/fixtures/spec/samples"
+
+  /// The recorded errors, "field:rule; ..." or "ok", by "tree/path".
+  recorded =>
+    text := (File readAll: "test/fixtures/spec/verdicts.tsv") unwrap
+    rows := text lines reject: [:l | l isEmpty or: [l startsWith: "#"]]
+    rows
+      inject: #{}
+      into: [:acc :l |
+        #[name, _schema, errors, _reason] := (l splitOn: "\t") asArray
+        acc at: name put: errors
+      ]
+
+  /// The actual errors of every file of one tree, in the same form.
+  actual: treeName =>
+    tree := (FactoryLoader load: "{self samples}/{treeName}") unwrap
+    errors := (FactoryValidator validate: tree) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    tree resources
+      inject: #{}
+      into: [:acc :r |
+        mine := errors select: [:e | e path =:= r path]
+        acc at: "{treeName}/{r path}" put: (self summary: mine)
+      ]
+
+  summary: errors =>
+    errors isEmpty
+      ifTrue: ["ok"]
+      ifFalse: [(errors collect: [:e | "{e field}:{e rule asString}"]) join: "; "]
+
+  testEveryVerdict =>
+    recorded := self recorded
+    trees := (recorded keys collect: [:k | (k splitOn: "/") first]) unique
+    actual := trees inject: #{} into: [:acc :t | acc merge: (self actual: t)]
+    self assert: actual keys sort equals: recorded keys sort
+    recorded keysAndValuesDo: [:name :errors |
+      self assert: "{name} {actual at: name}" equals: "{name} {errors}"
+    ]

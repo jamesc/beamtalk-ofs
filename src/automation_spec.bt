@@ -1,0 +1,54 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// AutomationSpec — a decoded `automations/<name>/automation.md`.
+///
+/// It targets `worker` or a blueprint `stage`, or the foreman when both are
+/// nil. `prompt` is the Markdown body.
+Value subclass: AutomationSpec
+  field: path :: String = ""
+  field: name :: String = ""
+  field: displayName :: String | Nil = nil
+  field: enabled :: Boolean = true
+  field: worker :: String | Nil = nil
+  field: stage :: String | Nil = nil
+  field: settings :: SettingsSpec = SettingsSpec new
+  field: requiredRepos :: List(RepositorySpec) = #()
+  field: triggers :: List(TriggerSpec) = #()
+  field: prompt :: String = ""
+
+  /// The fields that change a run's settings, which `stage` does not allow.
+  class overrides -> List(String) =>
+    #("model", "harness", "runner", "secrets", "mcpServers", "requiredRepos")
+
+  class check: n :: SpecNode -> List(ValidationError) =>
+    own := #("extends", "displayName", "enabled", "worker", "stage", "triggers")
+    #(
+      n allow: own ++ self overrides,
+      (n has: "extends") ifTrue: [#()] ifFalse: [n require: #("triggers")],
+      (n has: "stage")
+        ifTrue: [n forbid: #("worker") ++ self overrides because: "cannot be combined with `stage`"]
+        ifFalse: [#()],
+      n at: "extends" check: [:v | v noExtends],
+      n at: "displayName" check: [:v | v nullableNonBlank],
+      n at: "enabled" check: [:v | v boolean],
+      n at: "worker" check: [:v | v workerRef],
+      n at: "stage" check: [:v | v nonBlank],
+      SettingsSpec checkOverrides: n,
+      n at: "requiredRepos" check: [:v | v list: [:i | RepositorySpec checkRef: i]],
+      n at: "triggers" check: [:v | v list: [:i | TriggerSpec check: i] min: 1]
+    ) flatten
+
+  class from: n :: SpecNode resource: r :: Resource -> AutomationSpec =>
+    AutomationSpec new: #{
+      #path => r path,
+      #name => r name,
+      #displayName => n get: "displayName",
+      #enabled => n get: "enabled" ifAbsent: true,
+      #worker => n get: "worker",
+      #stage => n get: "stage",
+      #settings => SettingsSpec from: n,
+      #requiredRepos => RepositorySpec listFrom: n at: "requiredRepos",
+      #triggers => (n child: "triggers") items collect: [:i | TriggerSpec from: i],
+      #prompt => r body ifNil: [""]
+    }

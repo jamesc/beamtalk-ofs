@@ -1,0 +1,42 @@
+schemaVersion: "0.2.0"
+name: acme-engineering
+description: Ships fixes, features, and crash investigations across Acme services.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: acme-eng
+    name: storefront
+  - owner: acme-eng
+    name: payments-api
+
+secrets:
+  - NPM_READ_TOKEN
+  - SENTRY_AUTH_TOKEN
+
+mcpServers:
+  linear:
+    url: https://mcp.linear.app/sse
+
+hooks:
+  - format: cursor
+    repository:
+      owner: acme-eng
+      name: storefront
+    path: .cursor
+    strict: true
+
+integrations:
+  - type: slack
+  - type: linear
+
+workerDefaults:
+  model: claude-sonnet-4-6
+  runner: linux-standard
+  secrets:
+    - NPM_READ_TOKEN
+
+scorerDefaults:
+  model: claude-haiku-4-5
+  runner: linux-standard

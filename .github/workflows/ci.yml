@@ -41,3 +41,8 @@ jobs:
 
       - name: Test
         run: just test
+
+      - name: Cross-check the sample verdicts with the spec's JSON Schemas
+        run: |
+          pipx install check-jsonschema==0.40.0
+          just cross-check

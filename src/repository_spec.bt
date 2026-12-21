@@ -1,0 +1,45 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// RepositorySpec — a repository of the factory, or a reference to one from
+/// `requiredRepos` (where `deferred` is always false).
+Value subclass: RepositorySpec
+  field: owner :: String = ""
+  field: name :: String = ""
+  field: codeForge :: String | Nil = nil
+  field: deferred :: Boolean = false
+
+  /// The rules for an entry of `repositories` in `factory.yaml`.
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("owner", "name", "codeForge", "deferred"),
+        self checkIdentity: n,
+        n at: "deferred" check: [:v | v boolean]
+      ) flatten
+    ]
+
+  /// The rules for an entry of `requiredRepos`.
+  class checkRef: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n | (n allow: #("owner", "name", "codeForge")) ++ (self checkIdentity: n)]
+
+  class checkIdentity: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n require: #("owner", "name"),
+      n at: "owner" check: [:v | v nonBlank],
+      n at: "name" check: [:v | v nonBlank],
+      n at: "codeForge" check: [:v | v nonBlank]
+    ) flatten
+
+  class from: n :: SpecNode -> RepositorySpec =>
+    RepositorySpec
+      owner: (n get: "owner")
+      name: (n get: "name")
+      codeForge: (n get: "codeForge")
+      deferred: (n get: "deferred" ifAbsent: false)
+
+  /// The repositories of a list field, or an empty list when it is absent.
+  class listFrom: n :: SpecNode at: key :: String -> List(RepositorySpec) =>
+    (n has: key)
+      ifTrue: [(n child: key) items collect: [:i | RepositorySpec from: i]]
+      ifFalse: [#()]

@@ -1,0 +1,32 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// EdgeSpec — a transition to a sibling stage, or to `end`.
+///
+/// `when` is the condition, in prose, or nil for an unconditional edge.
+Value subclass: EdgeSpec
+  field: stage :: String = ""
+  field: when :: String | Nil = nil
+
+  /// The rules for a `to` field: a stage name, or a list of conditions.
+  class checkEdges: node :: SpecNode -> List(ValidationError) =>
+    node value match: [
+      _ :: List -> node list: [:i | self check: i] min: 1;
+      _ :: String -> node nonBlank;
+      _ -> node fail: #type message: "must be a stage name or a list of conditional edges"
+    ]
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("stage", "when"),
+        n require: #("stage", "when"),
+        n at: "stage" check: [:v | v nonBlank],
+        n at: "when" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class listFrom: n :: SpecNode -> List(EdgeSpec) =>
+    n isText
+      ifTrue: [#(EdgeSpec stage: n value when: nil)]
+      ifFalse: [n items collect: [:i | EdgeSpec stage: (i get: "stage") when: (i get: "when")]]

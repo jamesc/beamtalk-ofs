@@ -1,0 +1,99 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// StageSpec — one stage of a blueprint scope: a leaf or a nested scope.
+///
+/// A leaf has `prompt` (its text) or `promptFile` (a path from the factory
+/// root); a nested scope has `scope`. Exactly one of the three is set. `gates`
+/// is ordered by name, not by position in the file, which the YAML parser does
+/// not keep.
+Value subclass: StageSpec
+  field: name :: String = ""
+  field: displayName :: String | Nil = nil
+  field: description :: String | Nil = nil
+  field: worker :: String = ""
+  field: inputs :: String | Nil = nil
+  field: outputs :: String | Nil = nil
+  field: prompt :: String | Nil = nil
+  field: promptFile :: String | Nil = nil
+  field: scope :: ScopeSpec | Nil = nil
+  field: gates :: List(GateSpec) = #()
+  field: to :: List(EdgeSpec) = #()
+
+  class fields -> List(String) =>
+    #(
+      "displayName", "description", "worker", "extends", "inputs", "outputs", "prompt", "gates",
+      "to", "start", "stages"
+    ) ++ ScopeSpec extensionFields
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: self fields,
+        n require: #("to"),
+        (n has: "extends") ifTrue: [self checkShared: n] ifFalse: [self checkLocal: n],
+        n at: "extends" check: [:v | v noExtends],
+        n at: "displayName" check: [:v | v nullableNonBlank],
+        n at: "description" check: [:v | v nullableText],
+        n at: "worker" check: [:v | v workerRef],
+        n at: "inputs" check: [:v | v text],
+        n at: "outputs" check: [:v | v text],
+        n at: "prompt" check: [:v | self checkPrompt: v],
+        n at: "gates" check: [:v | GateSpec checkMap: v],
+        n at: "to" check: [:v | EdgeSpec checkEdges: v],
+        ScopeSpec checkGraph: n
+      ) flatten
+    ]
+
+  class checkShared: n :: SpecNode -> List(ValidationError) =>
+    n
+      forbid: #("worker", "prompt", "start", "stages")
+      because: "comes from the shared blueprint when `extends` is set"
+
+  /// A stage of the factory's own is a leaf with a prompt, or a scope with
+  /// `start` and `stages`.
+  class checkLocal: n :: SpecNode -> List(ValidationError) =>
+    base := (n require: #("worker")) ++ (ScopeSpec forbidExtension: n)
+    (n has: "prompt") ifTrue: [
+      ^base ++ (n forbid: #("start", "stages") because: "cannot be combined with `prompt`")
+    ]
+    ((n has: "start") or: [n has: "stages"])
+      ifTrue: [base ++ (n require: #("start", "stages"))]
+      ifFalse: [base ++ (n fail: #required message: "needs a `prompt`, or `start` and `stages`")]
+
+  /// A prompt is text, or `{file: <path>}`.
+  class checkPrompt: node :: SpecNode -> List(ValidationError) =>
+    node value match: [
+      _ :: String -> node nonBlank;
+      _ :: Dictionary ->
+        #(
+          node allow: #("file"),
+          node require: #("file"),
+          node at: "file" check: [:v | v nonBlank]
+        ) flatten;
+      _ -> node fail: #type message: "must be text or a mapping with `file`"
+    ]
+
+  class named: name :: String from: n :: SpecNode -> StageSpec =>
+    prompt := n child: "prompt"
+    StageSpec new: #{
+      #name => name,
+      #displayName => n get: "displayName",
+      #description => n get: "description",
+      #worker => n get: "worker",
+      #inputs => n get: "inputs",
+      #outputs => n get: "outputs",
+      #prompt => prompt isText ifTrue: [prompt value] ifFalse: [nil],
+      #promptFile => (prompt value isKindOf: Dictionary)
+        ifTrue: [prompt get: "file"]
+        ifFalse: [nil],
+      #scope => (n has: "stages") ifTrue: [ScopeSpec from: n] ifFalse: [nil],
+      #gates => (n build: "gates" with: [:g | self gatesFrom: g]) ifNil: [#()],
+      #to => EdgeSpec listFrom: (n child: "to")
+    }
+
+  class gatesFrom: n :: SpecNode -> List(GateSpec) =>
+    n entries collect: [:entry |
+      #[name, gate] := entry
+      GateSpec named: name from: gate
+    ]
