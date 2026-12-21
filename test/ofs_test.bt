@@ -1,0 +1,6 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+TestCase subclass: OfsTest
+
+  testBasic => self assert: (Ofs greet) equals: "Hello from ofs!"

@@ -1,0 +1,8 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Ofs — main class for the ofs library.
+Object subclass: Ofs
+
+  /// Return a greeting string.
+  class greet => "Hello from ofs!"
