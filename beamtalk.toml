@@ -4,5 +4,6 @@
 [package]
 name = "ofs"
 version = "0.1.0"
+description = "Open Factory Specification"
 
 [dependencies]

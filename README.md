@@ -1,5 +1,7 @@
 # ofs
 
+Open Factory Specification.
+
 A Beamtalk library.
 
 ## Building
@@ -13,3 +15,7 @@ just build
 ```bash
 just test
 ```
+
+## License
+
+Apache-2.0 -- Copyright 2026 James Casey
