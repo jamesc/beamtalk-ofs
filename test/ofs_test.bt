@@ -3,4 +3,49 @@
 
 TestCase subclass: OfsTest
 
-  testBasic => self assert: (Ofs greet) equals: "Hello from ofs!"
+  testYamerlKeepsLastDuplicate =>
+    self assert: (Yaml parse: "a: 1\na: 2\n") unwrap equals: #{"a" => 2}
+
+  testDuplicateKeyLine =>
+    self assert: (Ofs duplicateKeys: "a: 1\nb: 2\na: 3\n") equals: #(#{#key => "a", #line => 3})
+
+  testNoDuplicates =>
+    self assert: (Ofs duplicateKeys: "a: 1\nb: 2\n") equals: #()
+
+  testNestedDuplicate =>
+    self assert: (Ofs duplicateKeys: "a:\n  b: 1\n  b: 2\n") equals: #(#{#key => "b", #line => 3})
+
+  testSameKeyInSiblingMappingsIsFine =>
+    self assert: (Ofs duplicateKeys: "a:\n  x: 1\nb:\n  x: 2\n") equals: #()
+
+  testSameKeyInSequenceItemsIsFine =>
+    self assert: (Ofs duplicateKeys: "- x: 1\n- x: 2\n") equals: #()
+
+  testQuotedKeyCountsAsSameKey =>
+    self assert: (Ofs duplicateKeys: "a: 1\n""a"": 2\n") equals: #(#{#key => "a", #line => 2})
+
+  testValueEqualToKeyIsNotDuplicate =>
+    self assert: (Ofs duplicateKeys: "a: a\nb: a\n") equals: #()
+
+  testDuplicatesBeforeASyntaxErrorAreFound =>
+    self assert: (Ofs duplicateKeys: "a: 1\na: 2\nb: [x\n") equals: #(#{#key => "a", #line => 2})
+
+  testYamlErrorNilWhenWellFormed =>
+    self assert: (Ofs yamlError: "a: 1\n") equals: nil
+
+  testYamlErrorHasLineAndMessage =>
+    problem := Ofs yamlError: "a: 1\nb: [x\n"
+    self assert: (problem at: #line) equals: 2
+    self deny: (problem at: #message) isEmpty
+
+  testScanTreeSkipsSymlinks =>
+    self
+      assert: (Ofs scanTree: "test/fixtures/symlinked")
+      equals: #{
+        #files => #("factory.yaml", "realdir/linux.yaml", "workers/real/worker.md"),
+        #symlinks => #(
+          "node_modules/pkg", "runners", "webhooks_link.yaml", "workers/linked/worker.md"
+        ),
+        #special => #(),
+        #unreadable => #()
+      }

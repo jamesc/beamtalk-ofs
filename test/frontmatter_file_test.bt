@@ -1,0 +1,76 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+TestCase subclass: FrontmatterFileTest
+
+  parsed: text => (FrontmatterFile parse: text path: "x.md") unwrap
+
+  errors: text =>
+    (FrontmatterFile parse: text path: "x.md") match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+
+  testParses =>
+    self assert: (self parsed: "---\na: 1\n---\nbody\n") data equals: #{"a" => 1}
+
+  testBody =>
+    self assert: (self parsed: "---\na: 1\n---\nline1\nline2\n") body equals: "line1\nline2"
+
+  testBodyKeepsFirstLineIndentation =>
+    self assert: (self parsed: "---\na: 1\n---\n    code\n") body equals: "    code"
+
+  testEmptyFrontmatter =>
+    self assert: (self parsed: "---\n---\nbody") data equals: #{}
+
+  testCommentOnlyFrontmatterIsEmpty =>
+    self assert: (self parsed: "---\n# nothing here\n---\nbody") data equals: #{}
+
+  testBodyMayContainFence =>
+    self assert: (self parsed: "---\na: 1\n---\nx\n---\ny\n") body equals: "x\n---\ny"
+
+  testIndentedFenceInBlockScalarDoesNotClose =>
+    p := self parsed: "---\ndesc: |\n  text\n  ---\n  more\nname: n\n---\nbody"
+    self assert: (p data at: "name") equals: "n"
+    self assert: p body equals: "body"
+
+  testTrailingSpaceAfterFenceIsAllowed =>
+    self assert: (self parsed: "---  \na: 1\n---\t\nbody") data equals: #{"a" => 1}
+
+  testByteOrderMarkIsIgnored =>
+    self assert: (self parsed: "﻿---\na: 1\n---\nbody") data equals: #{"a" => 1}
+
+  testMissingClosingFence =>
+    self
+      assert: ((self errors: "---\na: 1\nbody\n") collect: [:e | e describe])
+      equals: #("x.md:1: frontmatter has no closing ""---"" fence")
+
+  testMissingOpeningFence =>
+    self
+      assert: ((self errors: "a: 1\n---\nbody\n") collect: [:e | e kind])
+      equals: #(#missing_fence)
+
+  testEmptyFileIsMissingFence =>
+    self assert: ((self errors: "") collect: [:e | e kind]) equals: #(#missing_fence)
+
+  testDuplicateKeyLineIsAFileLine =>
+    self
+      assert: ((self errors: "---\na: 1\na: 2\n---\n") collect: [:e | e describe])
+      equals: #("x.md:3: duplicate mapping key ""a""")
+
+  testSyntaxErrorLineIsAFileLine =>
+    self assert: ((self errors: "---\nname: x\nb: [y\n---\n") collect: [:e | e line]) equals: #(3)
+
+  testDirectiveOnlyFrontmatterIsEmpty =>
+    self assert: (self parsed: "---\n%YAML 1.2\n---\nb") data equals: #{}
+    self assert: (self parsed: "---\n...\n---\nb") data equals: #{}
+
+  testUnfinishedFlowInFrontmatterDoesNotHang =>
+    self
+      assert: ((self errors: "---\na: [:\n---\nbody\n") collect: [:e | e kind])
+      equals: #(#invalid_yaml)
+
+  testBomThenFenceStillWorksWithCommentOnlyFile =>
+    self
+      assert: ((self errors: "﻿# only a comment\n") collect: [:e | e kind])
+      equals: #(#missing_fence)

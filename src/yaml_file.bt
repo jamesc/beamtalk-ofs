@@ -1,0 +1,100 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// YamlFile — parses YAML text into a mapping, rejecting duplicate keys.
+Object subclass: YamlFile
+
+  /// Parse `text` as a single YAML mapping document.
+  ///
+  /// `path` names the file in errors. `lineOffset` is the number of lines that
+  /// precede `text` in the file (1 for Markdown frontmatter), so error lines
+  /// are file lines. Every repeated mapping key is a `#duplicate_key` error,
+  /// reported even when the text also has a syntax error. A syntax error is an
+  /// `#invalid_yaml` error with yamerl's message and line. A second document
+  /// or a non-mapping top level is an error. Text that is empty, or only
+  /// blank lines and comments, is an empty mapping when `allowEmpty` is true
+  /// and an error otherwise.
+  class parse: source :: String
+      path: path :: String
+      lineOffset: offset :: Integer
+      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+    // yamerl can loop on unfinished input without a final newline.
+    text := (self stripBom: source) ++ (String fromCodePoint: 10)
+    (self isBlank: text) ifTrue: [^self empty: path allowEmpty: allowEmpty]
+    dupes := (Ofs duplicateKeys: text) collect: [:d |
+      #{#key => key, #line => line} := d
+      LoadError
+        path: path
+        line: line + offset
+        kind: #duplicate_key
+        message: "duplicate mapping key ""{key}"""
+    ]
+    (Ofs yamlError: text) match: [
+      nil ->
+        self parseDocuments: text path: path offset: offset dupes: dupes allowEmpty: allowEmpty;
+      problem -> Result error: dupes ++ #(self invalid: problem path: path offset: offset)
+    ]
+
+  class invalid: problem :: Dictionary
+      path: path :: String
+      offset: offset :: Integer -> LoadError =>
+    #{#line => line :: Integer, #message => message :: String} := problem
+    LoadError path: path line: line + offset kind: #invalid_yaml message: message
+
+  class empty: path :: String
+      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+    allowEmpty
+      ifTrue: [Result ok: #{}]
+      ifFalse: [
+        Result error: #(
+          LoadError path: path line: nil kind: #not_a_mapping message: "file is empty"
+        )
+      ]
+
+  class parseDocuments: text :: String
+      path: path :: String
+      offset: offset :: Integer
+      dupes: dupes :: List(LoadError)
+      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+    (Yaml parseAll: text) match: [
+      Result ok: docs ->
+        dupes isEmpty
+          ifTrue: [self single: docs path: path allowEmpty: allowEmpty]
+          ifFalse: [Result error: dupes];
+      Result error: e -> Result error: dupes ++ #(self failed: e path: path offset: offset)
+    ]
+
+  class failed: e :: Error path: path :: String offset: offset :: Integer -> LoadError =>
+    (Ofs yamlErrorFrom: e details) match: [
+      nil -> LoadError path: path line: nil kind: #invalid_yaml message: "invalid YAML";
+      problem -> self invalid: problem path: path offset: offset
+    ]
+
+  class single: docs :: List
+      path: path :: String
+      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+    docs isEmpty ifTrue: [^self empty: path allowEmpty: allowEmpty]
+    docs size > 1 ifTrue: [
+      ^Result error: #(
+        LoadError
+          path: path
+          line: nil
+          kind: #multiple_documents
+          message: "file holds {docs size} YAML documents; expected one"
+      )
+    ]
+    docs first match: [
+      d :: Dictionary -> Result ok: d;
+      _ ->
+        Result error: #(
+          LoadError path: path line: nil kind: #not_a_mapping message: "top level must be a mapping"
+        )
+    ]
+
+  /// True when `text` has no content: only blank lines and `#` comments.
+  class isBlank: text :: String -> Boolean =>
+    (text lines select: [:l | l trim isEmpty not and: [(l trim startsWith: "#") not]]) isEmpty
+
+  /// `content` without a leading byte-order mark.
+  class stripBom: content :: String -> String =>
+    (content startsWith: (String fromCodePoint: 65279)) ifTrue: [content drop: 1] ifFalse: [content]

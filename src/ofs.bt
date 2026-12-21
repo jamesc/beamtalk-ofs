@@ -1,8 +1,35 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// Ofs — main class for the ofs library.
-Object subclass: Ofs
+/// Ofs — native helpers behind the factory loader.
+///
+/// Not used directly; see `FactoryLoader`.
+sealed Object subclass: Ofs native: ofs_native
 
-  /// Return a greeting string.
-  class greet => "Hello from ofs!"
+  /// Walk a directory without following symlinks.
+  ///
+  /// Returns a dictionary of sorted lists of `/`-separated paths relative to
+  /// `root`: `#files` (regular files), `#symlinks` (to a file or a directory;
+  /// never entered), `#special` (FIFOs, sockets, devices) and `#unreadable`
+  /// (directories that cannot be listed, and names that are not valid UTF-8).
+  /// An unreadable directory does not stop the walk. Raises only when `root`
+  /// itself cannot be read.
+  class scanTree: root :: String -> Dictionary => self delegate
+
+  /// Find repeated keys in YAML mappings.
+  ///
+  /// yamerl keeps the last value of a repeated key without complaint, so the
+  /// duplicate has to be found on the token stream. Returns one
+  /// `#{#key => String, #line => Integer}` per repeated occurrence (the
+  /// second and later), in document order. Text with a syntax error is
+  /// scanned up to the error.
+  class duplicateKeys: text :: String -> List => self delegate
+
+  /// The first syntax error of a YAML text as `#{#line => Integer, #message
+  /// => String}` (1-based line), or nil when the text is well formed.
+  class yamlError: text :: String -> Dictionary | Nil => self delegate
+
+  /// The error inside a failed `Yaml parse:`, from the `details` of its
+  /// `Error`, as `#{#line => Integer, #message => String}`, or nil when the
+  /// details hold no yamerl error.
+  class yamlErrorFrom: details :: Dictionary -> Dictionary | Nil => self delegate

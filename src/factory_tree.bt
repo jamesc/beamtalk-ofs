@@ -1,0 +1,17 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FactoryTree — the raw result of loading a factory directory.
+///
+/// Holds every resource that parsed, in path order. No validation has run.
+Value subclass: FactoryTree
+  field: root :: String = ""
+  field: resources :: List(Resource) = #()
+
+  /// The resources of one kind, e.g. `tree ofKind: #worker`.
+  ofKind: kind :: Symbol -> List(Resource) =>
+    self.resources select: [:r | r kind =:= kind]
+
+  /// The resource at a path relative to the root, or nil.
+  at: path :: String -> Resource | Nil =>
+    self.resources detect: [:r | r path =:= path] ifNone: [nil]

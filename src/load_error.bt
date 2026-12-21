@@ -1,0 +1,21 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// LoadError — one problem found while loading a factory tree.
+///
+/// `path` is relative to the factory root. `line` is 1-based, or nil where
+/// the position is not known. `kind` is one of `#symlink`, `#unreadable`,
+/// `#missing_fence`, `#invalid_yaml`, `#duplicate_key`, `#not_a_mapping`,
+/// `#missing_file`.
+Value subclass: LoadError
+  field: path :: String = ""
+  field: line :: Integer | Nil = nil
+  field: kind :: Symbol = #invalid_yaml
+  field: message :: String = ""
+
+  /// "path:line: message", or "path: message" when the line is unknown.
+  describe -> String =>
+    self.line match: [
+      nil -> "{self.path}: {self.message}";
+      n -> "{self.path}:{n}: {self.message}"
+    ]

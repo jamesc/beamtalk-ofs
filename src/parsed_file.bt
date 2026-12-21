@@ -1,0 +1,9 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ParsedFile — the data of one YAML or Markdown-with-frontmatter file.
+///
+/// `body` is the Markdown after the closing fence, or nil for a YAML file.
+Value subclass: ParsedFile
+  field: data :: Dictionary = #{}
+  field: body :: String | Nil = nil
