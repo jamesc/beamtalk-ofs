@@ -11,18 +11,22 @@ Three jobs that the Beamtalk standard library cannot do:
 * `scanTree:` walks a directory with `file:read_link_info/1`, so symlinks
   are reported and never followed. Entries it cannot list or read are
   reported, not dropped.
-* `yamlError:` reports the first syntax error of a YAML text with its line.
+* `yamlError:` and `yamlErrorFrom:` report a YAML error with its line and
+  cause. Tokenising runs in a process with a time and heap limit, because
+  yamerl 0.10.0 can loop forever on some unfinished input (`a: [:`).
 * `duplicateKeys:` finds repeated mapping keys. yamerl keeps the last value
   of a repeated key without complaint (verified on yamerl 0.10.0, in both
   simple and detailed construction), so the `ofs` loader scans yamerl's
   token stream itself.
 """.
 
--export(['scanTree:'/1, 'duplicateKeys:'/1, 'yamlError:'/1]).
--export([scanTree/1, duplicateKeys/1, yamlError/1]).
+-export(['scanTree:'/1, 'duplicateKeys:'/1, 'yamlError:'/1, 'yamlErrorFrom:'/1]).
+-export([scanTree/1, duplicateKeys/1, yamlError/1, yamlErrorFrom/1]).
 
 -include_lib("kernel/include/file.hrl").
 -include_lib("beamtalk_runtime/include/beamtalk.hrl").
+
+-define(TOKENIZE_TIMEOUT_MS, 5000).
 
 -doc """
 Walk `Root` without following symlinks.
@@ -159,16 +163,13 @@ yamlError(Text) when is_binary(Text) ->
         {_, none} ->
             nil;
         {_, {yamerl_exception, Errors}} ->
-            %% Prefer an error over a warning.
-            Pick =
-                case [E || {yamerl_parsing_error, error, _, _, _, _, _, _} = E <- Errors] of
-                    [First | _] -> First;
-                    [] -> hd(Errors)
-                end,
-            {yamerl_parsing_error, _, Msg, Line, _, _, _, _} = Pick,
+            problem(Errors);
+        {_, limit} ->
             #{
-                line => Line,
-                message => beamtalk_primitive:string_from_binary(unicode:characters_to_binary(Msg))
+                line => 1,
+                message => beamtalk_primitive:string_from_binary(
+                    <<"YAML parser did not finish (input is malformed or too complex)">>
+                )
             };
         {_, Other} ->
             #{
@@ -181,8 +182,60 @@ yamlError(Text) when is_binary(Text) ->
 yamlError(_) ->
     raise(type_error, 'yamlError:', <<"Argument must be a String">>, #{}).
 
+-doc """
+The error inside a `Yaml parse:` failure, from the `details` of its `Error`.
+
+Returns `#{line, message}` like `'yamlError:'/1`, or `nil` when the details
+hold no yamerl error.
+""".
+-spec 'yamlErrorFrom:'(term()) -> map() | nil.
+'yamlErrorFrom:'(Details) -> yamlErrorFrom(Details).
+
+-doc "Same as `'yamlErrorFrom:'/1`; the dispatch entry point.".
+-spec yamlErrorFrom(term()) -> map() | nil.
+yamlErrorFrom(#{reason := {yamerl_exception, Errors}}) when is_list(Errors), Errors =/= [] ->
+    problem(Errors);
+yamlErrorFrom(_) ->
+    nil.
+
+%% Prefer an error over a warning.
+problem(Errors) ->
+    Pick =
+        case [E || E <- Errors, element(2, E) =:= error] of
+            [First | _] -> First;
+            [] -> hd(Errors)
+        end,
+    {yamerl_parsing_error, _, Msg, Line, _, _, _, _} = Pick,
+    #{
+        line => Line,
+        message => beamtalk_primitive:string_from_binary(unicode:characters_to_binary(Msg))
+    }.
+
 %% Tokens seen so far (in order) and the error that stopped tokenising, or none.
 tokenize(Text) ->
+    Parent = self(),
+    Tag = make_ref(),
+    {Pid, Mon} = spawn_opt(
+        fun() -> Parent ! {Tag, tokenize_(Text)} end,
+        [monitor, {max_heap_size, #{size => 20000000, kill => true, error_logger => false}}]
+    ),
+    receive
+        {Tag, Result} ->
+            erlang:demonitor(Mon, [flush]),
+            Result;
+        {'DOWN', Mon, process, Pid, _} ->
+            {[], limit}
+    after ?TOKENIZE_TIMEOUT_MS ->
+        exit(Pid, kill),
+        erlang:demonitor(Mon, [flush]),
+        receive
+            {Tag, _} -> ok
+        after 0 -> ok
+        end,
+        {[], limit}
+    end.
+
+tokenize_(Text) ->
     _ = application:ensure_all_started(yamerl),
     Ref = make_ref(),
     Collect = fun(Token) ->
@@ -197,9 +250,7 @@ tokenize(Text) ->
             throw:{yamerl_exception, _} = E -> E;
             _:Other -> Other
         end,
-    Tokens = lists:reverse(get_tokens(Ref)),
-    erase(Ref),
-    {Tokens, Error}.
+    {lists:reverse(get_tokens(Ref)), Error}.
 
 get_tokens(Ref) ->
     case get(Ref) of

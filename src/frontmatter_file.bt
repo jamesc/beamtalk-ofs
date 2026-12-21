@@ -12,7 +12,7 @@ Object subclass: FrontmatterFile
 
   /// Parse `content`; `path` names the file in errors.
   class parse: content :: String path: path :: String -> Result(ParsedFile, List(LoadError)) =>
-    lines := (self stripBom: content) lines
+    lines := (YamlFile stripBom: content) lines
     (lines isEmpty or: [lines first trimRight =/= "---"]) ifTrue: [
       ^Result error: #(
         LoadError
@@ -40,6 +40,3 @@ Object subclass: FrontmatterFile
       Result ok: d -> Result ok: (ParsedFile data: d body: body);
       Result error: errs -> Result error: errs
     ]
-
-  class stripBom: content :: String -> String =>
-    (content startsWith: (String fromCodePoint: 65279)) ifTrue: [content drop: 1] ifFalse: [content]

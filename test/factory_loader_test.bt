@@ -123,3 +123,26 @@ TestCase subclass: FactoryLoaderTest
     self
       assert: (errs collect: [:e | e path])
       equals: #("runners/pipe.yaml", "stray_bÿd", "workers/w/worker.md")
+
+  testZeroDocumentFactoryYamlDoesNotAbortTheLoad =>
+    root := "_build/ofs_tmp/zerodoc"
+    File deleteAll: root
+    File mkdirAll: "{root}/workers/w"
+    File writeAll: "{root}/factory.yaml" contents: "%YAML 1.2\n"
+    File writeAll: "{root}/workers/w/worker.md" contents: "no fence\n"
+    errs := (FactoryLoader load: root) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e path]) equals: #("factory.yaml", "workers/w/worker.md")
+
+  testSymlinkedRootIsReported =>
+    root := "_build/ofs_tmp/linkroot"
+    File deleteAll: "_build/ofs_tmp"
+    File mkdirAll: "_build/ofs_tmp"
+    Erlang os cmd: "ln -s ../../test/fixtures/valid {root}"
+    errs := (FactoryLoader load: root) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (errs collect: [:e | e kind]) equals: #(#symlink, #missing_file)

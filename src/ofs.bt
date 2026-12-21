@@ -28,3 +28,8 @@ sealed Object subclass: Ofs native: ofs_native
   /// The first syntax error of a YAML text as `#{#line => Integer, #message
   /// => String}` (1-based line), or nil when the text is well formed.
   class yamlError: text :: String -> Dictionary | Nil => self delegate
+
+  /// The error inside a failed `Yaml parse:`, from the `details` of its
+  /// `Error`, as `#{#line => Integer, #message => String}`, or nil when the
+  /// details hold no yamerl error.
+  class yamlErrorFrom: details :: Dictionary -> Dictionary | Nil => self delegate

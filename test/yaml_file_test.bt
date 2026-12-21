@@ -38,3 +38,40 @@ TestCase subclass: YamlFileTest
     self
       assert: ((self parse: "a: 1\n---\nb: 2\n") collect: [:e | e kind])
       equals: #(#multiple_documents)
+
+  testNoDocumentsIsBlank =>
+    self
+      assert: ((self parse: "%YAML 1.2\n") collect: [:e | e kind])
+      equals: #(#not_a_mapping)
+    self
+      assert: ((self parse: "...\n") collect: [:e | e kind])
+      equals: #(#not_a_mapping)
+    self
+      assert: (YamlFile parse: "%YAML 1.2\n" path: "f.yaml" lineOffset: 0 allowEmpty: true) unwrap
+      equals: #{}
+
+  testBomOnlyIsBlank =>
+    self
+      assert: (YamlFile parse: "﻿" path: "f.yaml" lineOffset: 0 allowEmpty: true) unwrap
+      equals: #{}
+    self
+      assert: (YamlFile parse: "﻿# note\n" path: "f.yaml" lineOffset: 0 allowEmpty: true) unwrap
+      equals: #{}
+
+  testUnfinishedFlowDoesNotHang =>
+    self assert: ((self parse: "a: [:") collect: [:e | e kind]) equals: #(#invalid_yaml)
+
+  testFuzzedHangersDoNotHang =>
+    self assert: ((self parse: "\{[\t:") collect: [:e | e kind]) equals: #(#invalid_yaml)
+    self assert: ((self parse: "&x [:") collect: [:e | e kind]) equals: #(#invalid_yaml)
+
+  testUnknownAliasKeepsLineAndCause =>
+    errs := self parse: "a: 1\nb: *nope\n"
+    self assert: (errs collect: [:e | e kind]) equals: #(#invalid_yaml)
+    self assert: errs first line equals: 2
+    self assert: (errs first message includesSubstring: "nope") equals: true
+
+  testUnknownTagKeepsLine =>
+    errs := self parse: "a: 1\nb: !foo x\n"
+    self assert: errs first line equals: 2
+    self deny: errs first message =:= "invalid YAML"

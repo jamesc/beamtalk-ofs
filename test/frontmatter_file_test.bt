@@ -60,3 +60,17 @@ TestCase subclass: FrontmatterFileTest
 
   testSyntaxErrorLineIsAFileLine =>
     self assert: ((self errors: "---\nname: x\nb: [y\n---\n") collect: [:e | e line]) equals: #(3)
+
+  testDirectiveOnlyFrontmatterIsEmpty =>
+    self assert: (self parsed: "---\n%YAML 1.2\n---\nb") data equals: #{}
+    self assert: (self parsed: "---\n...\n---\nb") data equals: #{}
+
+  testUnfinishedFlowInFrontmatterDoesNotHang =>
+    self
+      assert: ((self errors: "---\na: [:\n---\nbody\n") collect: [:e | e kind])
+      equals: #(#invalid_yaml)
+
+  testBomThenFenceStillWorksWithCommentOnlyFile =>
+    self
+      assert: ((self errors: "﻿# only a comment\n") collect: [:e | e kind])
+      equals: #(#missing_fence)

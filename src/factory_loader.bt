@@ -195,6 +195,7 @@ Object subclass: FactoryLoader
     top := parts first
     n := parts size
     top match: [
+      "." -> true;
       "factory.yaml" -> n =:= 1;
       "benchmarks" -> true;
       "workers" -> n < 3 or: [n =:= 3 and: [parts last =:= "worker.md"]];
