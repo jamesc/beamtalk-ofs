@@ -4,13 +4,16 @@
 /// FrontmatterFile — parses Markdown with YAML frontmatter.
 ///
 /// The spec requires both `---` fences, so unlike Symphony's
-/// `WorkflowLoader` a missing opening or closing fence is an error.
+/// `WorkflowLoader` a missing opening or closing fence is an error. A fence
+/// is a line that is exactly `---` (trailing whitespace allowed): an
+/// indented `---` inside a block scalar does not close the frontmatter. A
+/// leading byte-order mark is ignored.
 Object subclass: FrontmatterFile
 
   /// Parse `content`; `path` names the file in errors.
   class parse: content :: String path: path :: String -> Result(ParsedFile, List(LoadError)) =>
-    lines := content lines
-    (lines isEmpty or: [lines first trim =/= "---"]) ifTrue: [
+    lines := (self stripBom: content) lines
+    (lines isEmpty or: [lines first trimRight =/= "---"]) ifTrue: [
       ^Result error: #(
         LoadError
           path: path
@@ -20,7 +23,7 @@ Object subclass: FrontmatterFile
       )
     ]
     rest := lines rest
-    closing := (rest collect: [:l | l trim]) indexOf: "---"
+    closing := (rest collect: [:l | l trimRight]) indexOf: "---"
     closing isNil ifTrue: [
       ^Result error: #(
         LoadError
@@ -32,8 +35,11 @@ Object subclass: FrontmatterFile
     ]
     nl := String fromCodePoint: 10
     yamlText := (rest take: closing - 1) join: nl
-    body := ((rest drop: closing) join: nl) trim
+    body := ((rest drop: closing) join: nl) trimRight
     (YamlFile parse: yamlText path: path lineOffset: 1 allowEmpty: true) match: [
       Result ok: d -> Result ok: (ParsedFile data: d body: body);
       Result error: errs -> Result error: errs
     ]
+
+  class stripBom: content :: String -> String =>
+    (content startsWith: (String fromCodePoint: 65279)) ifTrue: [content drop: 1] ifFalse: [content]

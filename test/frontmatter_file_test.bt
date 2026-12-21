@@ -3,48 +3,60 @@
 
 TestCase subclass: FrontmatterFileTest
 
-  testParses =>
-    ((FrontmatterFile parse: "---\na: 1\n---\nbody\n" path: "x.md") unwrap) data
+  parsed: text => (FrontmatterFile parse: text path: "x.md") unwrap
 
-  // => #{"a" => 1}
-  testBody =>
-    ((FrontmatterFile parse: "---\na: 1\n---\nline1\nline2\n" path: "x.md") unwrap) body
-
-  // => "line1\nline2"
-  testEmptyFrontmatter =>
-    ((FrontmatterFile parse: "---\n---\nbody" path: "x.md") unwrap) data
-
-  // => #{}
-  testBodyMayContainFence =>
-    ((FrontmatterFile parse: "---\na: 1\n---\nx\n---\ny\n" path: "x.md") unwrap) body
-
-  // => "x\n---\ny"
-  testMissingClosingFence =>
-    errs := (FrontmatterFile parse: "---\na: 1\nbody\n" path: "x.md") match: [
+  errors: text =>
+    (FrontmatterFile parse: text path: "x.md") match: [
       Result ok: _ -> #();
       Result error: e -> e
     ]
+
+  testParses =>
+    self assert: (self parsed: "---\na: 1\n---\nbody\n") data equals: #{"a" => 1}
+
+  testBody =>
+    self assert: (self parsed: "---\na: 1\n---\nline1\nline2\n") body equals: "line1\nline2"
+
+  testBodyKeepsFirstLineIndentation =>
+    self assert: (self parsed: "---\na: 1\n---\n    code\n") body equals: "    code"
+
+  testEmptyFrontmatter =>
+    self assert: (self parsed: "---\n---\nbody") data equals: #{}
+
+  testCommentOnlyFrontmatterIsEmpty =>
+    self assert: (self parsed: "---\n# nothing here\n---\nbody") data equals: #{}
+
+  testBodyMayContainFence =>
+    self assert: (self parsed: "---\na: 1\n---\nx\n---\ny\n") body equals: "x\n---\ny"
+
+  testIndentedFenceInBlockScalarDoesNotClose =>
+    p := self parsed: "---\ndesc: |\n  text\n  ---\n  more\nname: n\n---\nbody"
+    self assert: (p data at: "name") equals: "n"
+    self assert: p body equals: "body"
+
+  testTrailingSpaceAfterFenceIsAllowed =>
+    self assert: (self parsed: "---  \na: 1\n---\t\nbody") data equals: #{"a" => 1}
+
+  testByteOrderMarkIsIgnored =>
+    self assert: (self parsed: "﻿---\na: 1\n---\nbody") data equals: #{"a" => 1}
+
+  testMissingClosingFence =>
     self
-      assert: (errs collect: [:e | e describe])
+      assert: ((self errors: "---\na: 1\nbody\n") collect: [:e | e describe])
       equals: #("x.md:1: frontmatter has no closing ""---"" fence")
 
   testMissingOpeningFence =>
-    errs := (FrontmatterFile parse: "a: 1\n---\nbody\n" path: "x.md") match: [
-      Result ok: _ -> #();
-      Result error: e -> e
-    ]
-    self assert: (errs collect: [:e | e kind]) equals: #(#missing_fence)
+    self
+      assert: ((self errors: "a: 1\n---\nbody\n") collect: [:e | e kind])
+      equals: #(#missing_fence)
 
   testEmptyFileIsMissingFence =>
-    errs := (FrontmatterFile parse: "" path: "x.md") match: [
-      Result ok: _ -> #();
-      Result error: e -> e
-    ]
-    self assert: (errs collect: [:e | e kind]) equals: #(#missing_fence)
+    self assert: ((self errors: "") collect: [:e | e kind]) equals: #(#missing_fence)
 
   testDuplicateKeyLineIsAFileLine =>
-    errs := (FrontmatterFile parse: "---\na: 1\na: 2\n---\n" path: "x.md") match: [
-      Result ok: _ -> #();
-      Result error: e -> e
-    ]
-    self assert: (errs collect: [:e | e describe]) equals: #("x.md:3: duplicate mapping key ""a""")
+    self
+      assert: ((self errors: "---\na: 1\na: 2\n---\n") collect: [:e | e describe])
+      equals: #("x.md:3: duplicate mapping key ""a""")
+
+  testSyntaxErrorLineIsAFileLine =>
+    self assert: ((self errors: "---\nname: x\nb: [y\n---\n") collect: [:e | e line]) equals: #(3)

@@ -3,34 +3,49 @@
 
 TestCase subclass: OfsTest
 
-  testYamerlKeepsLastDuplicate => (Yaml parse: "a: 1\na: 2\n") unwrap
+  testYamerlKeepsLastDuplicate =>
+    self assert: (Yaml parse: "a: 1\na: 2\n") unwrap equals: #{"a" => 2}
 
-  // => #{"a" => 2}
-  testDuplicateKeyLine => (Ofs duplicateKeys: "a: 1\nb: 2\na: 3\n")
+  testDuplicateKeyLine =>
+    self assert: (Ofs duplicateKeys: "a: 1\nb: 2\na: 3\n") equals: #(#{#key => "a", #line => 3})
 
-  // => #(#{#key => "a", #line => 3})
-  testNoDuplicates => (Ofs duplicateKeys: "a: 1\nb: 2\n")
+  testNoDuplicates =>
+    self assert: (Ofs duplicateKeys: "a: 1\nb: 2\n") equals: #()
 
-  // => #()
-  testNestedDuplicate => (Ofs duplicateKeys: "a:\n  b: 1\n  b: 2\n")
+  testNestedDuplicate =>
+    self assert: (Ofs duplicateKeys: "a:\n  b: 1\n  b: 2\n") equals: #(#{#key => "b", #line => 3})
 
-  // => #(#{#key => "b", #line => 3})
   testSameKeyInSiblingMappingsIsFine =>
-    (Ofs duplicateKeys: "a:\n  x: 1\nb:\n  x: 2\n")
+    self assert: (Ofs duplicateKeys: "a:\n  x: 1\nb:\n  x: 2\n") equals: #()
 
-  // => #()
-  testSameKeyInSequenceItemsIsFine => (Ofs duplicateKeys: "- x: 1\n- x: 2\n")
+  testSameKeyInSequenceItemsIsFine =>
+    self assert: (Ofs duplicateKeys: "- x: 1\n- x: 2\n") equals: #()
 
-  // => #()
-  testQuotedKeyCountsAsSameKey => (Ofs duplicateKeys: "a: 1\n""a"": 2\n")
+  testQuotedKeyCountsAsSameKey =>
+    self assert: (Ofs duplicateKeys: "a: 1\n""a"": 2\n") equals: #(#{#key => "a", #line => 2})
 
-  // => #(#{#key => "a", #line => 2})
-  testValueEqualToKeyIsNotDuplicate => (Ofs duplicateKeys: "a: a\nb: a\n")
+  testValueEqualToKeyIsNotDuplicate =>
+    self assert: (Ofs duplicateKeys: "a: a\nb: a\n") equals: #()
 
-  // => #()
-  testInvalidYamlGivesNoDuplicates => (Ofs duplicateKeys: "a: [unclosed\n")
+  testDuplicatesBeforeASyntaxErrorAreFound =>
+    self assert: (Ofs duplicateKeys: "a: 1\na: 2\nb: [x\n") equals: #(#{#key => "a", #line => 2})
 
-  // => #()
+  testYamlErrorNilWhenWellFormed =>
+    self assert: (Ofs yamlError: "a: 1\n") equals: nil
+
+  testYamlErrorHasLineAndMessage =>
+    problem := Ofs yamlError: "a: 1\nb: [x\n"
+    self assert: (problem at: #line) equals: 2
+    self deny: (problem at: #message) isEmpty
+
   testScanTreeSkipsSymlinks =>
-    (Ofs scanTree: "test/fixtures/symlinked") at: #symlinks
-// => #("runners", "webhooks_link.yaml", "workers/real/linked.md")
+    self
+      assert: (Ofs scanTree: "test/fixtures/symlinked")
+      equals: #{
+        #files => #("factory.yaml", "realdir/linux.yaml", "workers/real/worker.md"),
+        #symlinks => #(
+          "node_modules/pkg", "runners", "webhooks_link.yaml", "workers/linked/worker.md"
+        ),
+        #special => #(),
+        #unreadable => #()
+      }

@@ -38,8 +38,23 @@ Object subclass: FactoryLoader
             message: "cannot read factory directory ""{root}"""
         )
       ]
-    errors := (scan at: #symlinks)
+    symlinks := ((scan at: #symlinks) select: [:p | self matters: p])
       collect: [:p | LoadError path: p line: nil kind: #symlink message: "symlink not followed"]
+    special := ((scan at: #special) select: [:p | (self classify: p) isNil not]) collect: [:p |
+      LoadError
+        path: p
+        line: nil
+        kind: #unreadable
+        message: "not a regular file (FIFO, socket or device)"
+    ]
+    unreadable := (scan at: #unreadable) collect: [:p |
+      LoadError
+        path: p
+        line: nil
+        kind: #unreadable
+        message: "cannot list this directory, or its name is not valid UTF-8"
+    ]
+    errors := symlinks ++ special ++ unreadable
     files := scan at: #files
     missing := (files includes: "factory.yaml")
       ifTrue: [#()]
@@ -130,7 +145,11 @@ Object subclass: FactoryLoader
           ifTrue: [#{#kind => #factory, #name => "factory", #markdown => false}]
           ifFalse: [nil];
       2 -> self classifyFlat: parts first file: last;
-      _ -> self classifyNested: parts first dir: (parts at: 2) file: last
+      3 -> self classifyNested: parts first dir: (parts at: 2) file: last;
+      _ ->
+        parts first =:= "benchmarks"
+          ifTrue: [self classifyBenchmark: (parts at: 2) file: last]
+          ifFalse: [nil]
     ]
 
   class classifyFlat: top :: String file: file :: String -> Dictionary | Nil =>
@@ -166,3 +185,23 @@ Object subclass: FactoryLoader
     ((file endsWith: ".yaml") or: [file endsWith: ".yml"])
       ifTrue: [#{#kind => #benchmark, #name => suite, #markdown => false}]
       ifFalse: [nil]
+
+  /// True when a symlink at `path` could stand in for a resource: it is a
+  /// resource path or a directory above one. Links elsewhere (`.git`,
+  /// `node_modules`, notes) do not affect the load and are ignored; none is
+  /// ever followed.
+  class matters: path :: String -> Boolean =>
+    parts := path splitOn: "/"
+    top := parts first
+    n := parts size
+    top match: [
+      "factory.yaml" -> n =:= 1;
+      "benchmarks" -> true;
+      "workers" -> n < 3 or: [n =:= 3 and: [parts last =:= "worker.md"]];
+      "automations" -> n < 3 or: [n =:= 3 and: [parts last =:= "automation.md"]];
+      "scorers" -> n < 3 or: [n =:= 3 and: [parts last =:= "scorer.md"]];
+      "runners" -> n =:= 1 or: [n =:= 2 and: [parts last endsWith: ".yaml"]];
+      "webhooks" -> n =:= 1 or: [n =:= 2 and: [parts last endsWith: ".yaml"]];
+      "imports" -> n =:= 1 or: [n =:= 2 and: [parts last endsWith: ".yaml"]];
+      _ -> false
+    ]

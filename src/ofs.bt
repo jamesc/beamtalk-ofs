@@ -8,9 +8,12 @@ sealed Object subclass: Ofs native: ofs_native
 
   /// Walk a directory without following symlinks.
   ///
-  /// Returns `#{#files => List(String), #symlinks => List(String)}`, both
-  /// sorted, with `/`-separated paths relative to `root`. A symlink to a file
-  /// or a directory is listed under `#symlinks` and is not entered.
+  /// Returns a dictionary of sorted lists of `/`-separated paths relative to
+  /// `root`: `#files` (regular files), `#symlinks` (to a file or a directory;
+  /// never entered), `#special` (FIFOs, sockets, devices) and `#unreadable`
+  /// (directories that cannot be listed, and names that are not valid UTF-8).
+  /// An unreadable directory does not stop the walk. Raises only when `root`
+  /// itself cannot be read.
   class scanTree: root :: String -> Dictionary => self delegate
 
   /// Find repeated keys in YAML mappings.
@@ -18,6 +21,10 @@ sealed Object subclass: Ofs native: ofs_native
   /// yamerl keeps the last value of a repeated key without complaint, so the
   /// duplicate has to be found on the token stream. Returns one
   /// `#{#key => String, #line => Integer}` per repeated occurrence (the
-  /// second and later), in document order. Text that is not valid YAML gives
-  /// `#()`: the YAML parse reports that.
+  /// second and later), in document order. Text with a syntax error is
+  /// scanned up to the error.
   class duplicateKeys: text :: String -> List => self delegate
+
+  /// The first syntax error of a YAML text as `#{#line => Integer, #message
+  /// => String}` (1-based line), or nil when the text is well formed.
+  class yamlError: text :: String -> Dictionary | Nil => self delegate

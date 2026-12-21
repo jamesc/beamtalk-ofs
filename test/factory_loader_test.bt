@@ -38,7 +38,7 @@ TestCase subclass: FactoryLoaderTest
     errs := self errors: "symlinked"
     self
       assert: ((errs select: [:e | e kind =:= #symlink]) collect: [:e | e path])
-      equals: #("runners", "webhooks_link.yaml", "workers/real/linked.md")
+      equals: #("runners", "workers/linked/worker.md")
 
   testSymlinkedDirectoryNotEntered =>
     errs := self errors: "symlinked"
@@ -67,7 +67,7 @@ TestCase subclass: FactoryLoaderTest
     self assert: (errs collect: [:e | e line]) equals: #(4)
 
   testSeveralBrokenFilesGiveSeveralErrors =>
-    self assert: ((self errors: "broken") collect: [:e | e path]) asSet size equals: 5
+    self assert: ((self errors: "broken") collect: [:e | e path]) asSet size equals: 7
 
   testMissingFactoryYaml =>
     errs := (FactoryLoader load: "test/fixtures/valid/workers") match: [
@@ -82,3 +82,44 @@ TestCase subclass: FactoryLoaderTest
       Result error: e -> e
     ]
     self assert: (errs collect: [:e | e kind]) equals: #(#unreadable)
+
+  testSymlinkOutsideResourcePathsIsIgnored =>
+    errs := self errors: "symlinked"
+    self assert: (errs select: [:e | e path startsWith: "node_modules"]) size equals: 0
+    self assert: (errs select: [:e | e path =:= "webhooks_link.yaml"]) size equals: 0
+
+  testNestedWorkerFileIsNotAWorker =>
+    self assert: (self tree at: "workers/coder/fixtures/worker.md") equals: nil
+    self assert: ((self tree ofKind: #worker) collect: [:r | r name]) equals: #("coder", "foreman")
+
+  testInvalidYamlNamesLineAndCause =>
+    errs := (self errors: "broken") select: [:e | e path =:= "runners/bad.yaml"]
+    self assert: errs first line equals: 2
+    self assert: errs first message isEmpty not equals: true
+
+  testMultipleDocumentsRejected =>
+    errs := (self errors: "broken") select: [:e | e path =:= "runners/multi.yaml"]
+    self assert: (errs collect: [:e | e kind]) equals: #(#multiple_documents)
+
+  testDuplicateKeyKeptWhenFileAlsoHasSyntaxError =>
+    errs := (self errors: "broken") select: [:e | e path =:= "webhooks/dupbad.yaml"]
+    self assert: (errs collect: [:e | e kind]) equals: #(#duplicate_key, #invalid_yaml)
+
+  testSpecialFileAndBadNameAreReportedAndOtherErrorsKept =>
+    root := "_build/ofs_tmp/special"
+    File deleteAll: root
+    File mkdirAll: "{root}/workers/w"
+    File mkdirAll: "{root}/runners"
+    File writeAll: "{root}/factory.yaml" contents: "name: x\n"
+    File writeAll: "{root}/workers/w/worker.md" contents: "no fence\n"
+    Erlang os cmd: "mkfifo {root}/runners/pipe.yaml; printf x > {root}/stray_$(printf 'b\\377d')"
+    errs := (FactoryLoader load: root) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self
+      assert: (errs collect: [:e | e kind])
+      equals: #(#unreadable, #unreadable, #missing_fence)
+    self
+      assert: (errs collect: [:e | e path])
+      equals: #("runners/pipe.yaml", "stray_bÿd", "workers/w/worker.md")

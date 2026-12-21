@@ -4,18 +4,21 @@
 /// YamlFile — parses YAML text into a mapping, rejecting duplicate keys.
 Object subclass: YamlFile
 
-  /// Parse `text` as a YAML mapping.
+  /// Parse `text` as a single YAML mapping document.
   ///
   /// `path` names the file in errors. `lineOffset` is the number of lines that
   /// precede `text` in the file (1 for Markdown frontmatter), so error lines
-  /// are file lines. A repeated mapping key gives one `#duplicate_key` error
-  /// each; invalid YAML or a non-mapping document gives one error. Empty text
-  /// is an empty mapping when `allowEmpty` is true and an error otherwise.
+  /// are file lines. Every repeated mapping key is a `#duplicate_key` error,
+  /// reported even when the text also has a syntax error. A syntax error is an
+  /// `#invalid_yaml` error with yamerl's message and line. A second document
+  /// or a non-mapping top level is an error. Text that is empty, or only
+  /// blank lines and comments, is an empty mapping when `allowEmpty` is true
+  /// and an error otherwise.
   class parse: text :: String
       path: path :: String
       lineOffset: offset :: Integer
       allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
-    text trim isEmpty ifTrue: [
+    (self isBlank: text) ifTrue: [
       ^allowEmpty
         ifTrue: [Result ok: #{}]
         ifFalse: [
@@ -32,13 +35,48 @@ Object subclass: YamlFile
         kind: #duplicate_key
         message: "duplicate mapping key ""{key}"""
     ]
-    dupes isEmpty ifFalse: [^Result error: dupes]
-    (Yaml parse: text) match: [
-      Result ok: d :: Dictionary -> Result ok: d;
-      Result ok: _ ->
+    (Ofs yamlError: text) match: [
+      nil -> self parseDocuments: text path: path dupes: dupes;
+      problem ->
+        Result error: dupes
+          ++ #(
+            LoadError
+              path: path
+              line: (problem at: #line) + offset
+              kind: #invalid_yaml
+              message: (problem at: #message)
+          )
+    ]
+
+  class parseDocuments: text :: String
+      path: path :: String
+      dupes: dupes :: List(LoadError) -> Result(Dictionary, List(LoadError)) =>
+    (Yaml parseAll: text) match: [
+      Result ok: docs ->
+        dupes isEmpty ifTrue: [self single: docs path: path] ifFalse: [Result error: dupes];
+      Result error: _ ->
+        Result error: dupes
+          ++ #(LoadError path: path line: nil kind: #invalid_yaml message: "invalid YAML")
+    ]
+
+  class single: docs :: List path: path :: String -> Result(Dictionary, List(LoadError)) =>
+    docs size > 1 ifTrue: [
+      ^Result error: #(
+        LoadError
+          path: path
+          line: nil
+          kind: #multiple_documents
+          message: "file holds {docs size} YAML documents; expected one"
+      )
+    ]
+    docs first match: [
+      d :: Dictionary -> Result ok: d;
+      _ ->
         Result error: #(
           LoadError path: path line: nil kind: #not_a_mapping message: "top level must be a mapping"
-        );
-      Result error: e ->
-        Result error: #(LoadError path: path line: nil kind: #invalid_yaml message: e message)
+        )
     ]
+
+  /// True when `text` has no content: only blank lines and `#` comments.
+  class isBlank: text :: String -> Boolean =>
+    (text lines select: [:l | l trim isEmpty not and: [(l trim startsWith: "#") not]]) isEmpty
