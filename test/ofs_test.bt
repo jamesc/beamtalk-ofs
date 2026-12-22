@@ -38,9 +38,12 @@ TestCase subclass: OfsTest
     self assert: (problem at: #line) equals: 2
     self deny: (problem at: #message) isEmpty
 
+  testNoSymlinkIsCommitted =>
+    self assert: ((Ofs scanTree: "test") at: #symlinks) equals: #()
+
   testScanTreeSkipsSymlinks =>
     self
-      assert: (Ofs scanTree: "test/fixtures/symlinked")
+      assert: (Ofs scanTree: (SymlinkedTree buildAt: "_build/ofs_symlinked/scan"))
       equals: #{
         #files => #("factory.yaml", "realdir/linux.yaml", "workers/real/worker.md"),
         #symlinks => #(
