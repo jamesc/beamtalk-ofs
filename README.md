@@ -13,7 +13,54 @@ tree (target: open-factory-spec v0.2.0).
 ```
 
 `FactoryResolver load:` does all of it in one call. The steps are also there on
-their own.
+their own, and `ofs` has a command for it.
+
+## The `check` command
+
+```bash
+beamtalk run OfsCheck main: /absolute/path/to/factory
+```
+
+Run it in a checkout of `ofs`, or from anywhere with
+`beamtalk -C path/to/ofs run OfsCheck main: ...`. Give the factory as an
+absolute path: with `-C` a relative one is taken from the `ofs` checkout.
+
+It loads, validates and resolves the directory and prints every failure as
+`file:path: rule`, or `file: rule` for the file as a whole, each followed by an
+indented line that says what is wrong:
+
+```text
+factory.yaml:workerDefaults.model: unsupported
+    model routers (`router:<alias>/<name>`) come from imports, which are not supported yet
+workers/a/worker.md: missing_fence
+    line 1: file must start with a "---" frontmatter fence
+```
+
+The exit status is 0 for a valid factory, 1 for one with failures and 2 for a
+wrong use. The failures are on standard output; `beamtalk`'s build progress is
+on standard error.
+
+What it checks is described below: that every file parses (Loading), that each
+follows the spec's field rules (Validating), and the rules across files, such as
+references to workers, runners and stages that exist and exactly one foreman
+(Resolving). What the spec allows and `ofs` does not is under
+[Rejected for now](#rejected-for-now).
+
+### In a factory repository's CI
+
+After installing Erlang/OTP and Beamtalk:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/checkout@v4
+  with:
+    repository: jamesc/beamtalk-ofs
+    ref: <commit of ofs to check with>
+    path: .ofs
+- run: beamtalk -C .ofs run OfsCheck main: "$GITHUB_WORKSPACE"
+```
+
+The loader ignores `.ofs`, which holds no resource path of the factory.
 
 ## Loading a factory tree
 
@@ -141,6 +188,11 @@ These are valid in the spec but are `#unsupported` errors here:
 | `<alias>/<name>` and `warp/...` references to workers and runners | |
 | model routers, `model: router:<alias>/<name>` | |
 
+`ofs` rejects them because it cannot yet carry them out: it has no way to fetch
+imported components or to run hooks, no network policy to apply, and Linux
+runners only. Accepting one silently would let a factory seem to be set up in a
+way it is not.
+
 What sits inside a rejected `hooks`, `networkPolicy` or `extends`, and the fields
 that customise an extended blueprint or worker (`params`, `staffing`, ...), is
 not checked further.
@@ -211,6 +263,11 @@ both. Each file in `trees.tsv` is valid by its schema, apart from those marked.
 Elsewhere the schemas must reject a file exactly when `ofs` reports an error, with
 two exceptions: a feature rejected for now, and a mapping key that is not a
 string (`env: {8080: x}`), which JSON cannot express and `ofs` wants in quotes.
+
+`test/fixtures/verdicts` holds `check` to its lines for whole trees: each
+`yaml` and `markdown` example of the spec (in `test/fixtures/spec/docs-source`,
+in trees with the workers and runners the examples name but do not show), every
+feature rejected for now, and broken trees.
 
 ## Building
 

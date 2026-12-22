@@ -1,0 +1,9 @@
+factory.yaml:workerDefaults.mcpServers.site.headers[1.5]: type
+factory.yaml:workerDefaults.mcpServers.site.headers[false]: type
+factory.yaml:workerDefaults.mcpServers.tool.env[8080]: type
+factory.yaml:workerDefaults.mcpServers.tool.env[null]: type
+factory.yaml:workerDefaults.mcpServers.tool.env[true]: type
+factory.yaml:workerDefaults.mcpServers[7]: type
+factory.yaml:blueprint.stages.build.gates[2]: type
+factory.yaml:blueprint.stages[3]: type
+factory.yaml: foreman

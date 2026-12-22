@@ -1,0 +1,4 @@
+factory.yaml:blueprint.worker: unsupported
+factory.yaml:blueprint.stages.build.extends: unsupported
+factory.yaml:blueprint.stages.check.worker: unsupported
+factory.yaml: foreman

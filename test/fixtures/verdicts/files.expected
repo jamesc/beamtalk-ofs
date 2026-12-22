@@ -1,0 +1,9 @@
+skills/empty/SKILL.md: missing_file
+benchmarks/s/notes.md: missing_fence
+runners/list.yaml: not_a_mapping
+runners/two.yaml: multiple_documents
+webhooks/broken.yaml: invalid_yaml
+workers/nofence/worker.md: missing_fence
+workers/twice/worker.md: duplicate_key
+workers/unclosed/worker.md: missing_fence
+skills/bad-name/SKILL.md:name: format

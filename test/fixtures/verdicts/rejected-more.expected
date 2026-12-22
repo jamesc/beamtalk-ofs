@@ -1,0 +1,9 @@
+automations/@platform/nightly/automation.md: unsupported
+factory.yaml:workerDefaults.model: unsupported
+factory.yaml:scorerDefaults.model: unsupported
+runners/@platform/linux.yaml: unsupported
+scorers/@platform/quality/scorer.md: unsupported
+workers/@platform/lead/worker.md: unsupported
+workers/routed/worker.md:spawnableBy[0]: unsupported
+workers/routed/worker.md:model: unsupported
+workers/routed/worker.md:runner: unsupported

@@ -1,0 +1,15 @@
+factory.yaml:blueprint.params: exclusive
+factory.yaml:blueprint.start.to: range
+factory.yaml:blueprint.stages["a/b"]: format
+factory.yaml:blueprint.stages.both.stages: exclusive
+factory.yaml:blueprint.stages.both.stages: range
+factory.yaml:blueprint.stages.empty: required
+factory.yaml:blueprint.stages.end: format
+factory.yaml:blueprint.stages.nested.start: required
+factory.yaml:blueprint.stages.nested.to[0].when: required
+factory.yaml:blueprint.stages.nested.stages.leaf.worker: required
+factory.yaml:blueprint.stages.nested.stages.leaf.prompt.path: unknown_field
+factory.yaml:blueprint.stages.nested.stages.leaf.prompt.file: required
+factory.yaml:blueprint.stages.nested.stages.leaf.gates.ok.outputs: required
+factory.yaml:blueprint.stages.nested.stages.leaf.to: type
+factory.yaml: foreman

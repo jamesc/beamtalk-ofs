@@ -1,0 +1,132 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// VerdictSuiteTest — holds the `check` command to the lines it should print for
+/// whole factory trees.
+///
+/// Each file `test/fixtures/verdicts/<case>.expected` is one case: the
+/// `file:path: rule` lines, none for a valid factory. Its tree is
+/// `test/fixtures/spec/samples/<case>`, `test/fixtures/verdicts/<case>.with`,
+/// or both laid over one another.
+TestCase subclass: VerdictSuiteTest
+
+  verdicts => "test/fixtures/verdicts"
+
+  samples => "test/fixtures/spec/samples"
+
+  docsSource => "test/fixtures/spec/docs-source"
+
+  cases =>
+    names := (File listDirectory: self verdicts) unwrap
+    (names select: [:n | n endsWith: ".expected"]) collect: [:n | n take: n size - 9] |> sort
+
+  /// The relative paths of the files under `dir`, none if there is no such
+  /// directory.
+  filesIn: dir =>
+    (File isDirectory: dir) ifTrue: [(Ofs scanTree: dir) at: #files] ifFalse: [#()]
+
+  copy: from to: to =>
+    (self filesIn: from) do: [:path |
+      parts := "{to}/{path}" splitOn: "/"
+      (File mkdirAll: ((parts take: parts size - 1) join: "/")) unwrap
+      content := (File readAll: "{from}/{path}") unwrap
+      self write: content to: "{to}/{path}"
+    ]
+
+  /// Put the tree of a case together and answer where it is.
+  treeOf: name =>
+    root := "_build/ofs_tmp/verdicts/{name}"
+    File deleteAll: root
+    self copy: "{self samples}/{name}" to: root
+    self copy: "{self verdicts}/{name}.with" to: root
+    root
+
+  write: content to: path => (File writeAll: path contents: content) unwrap
+
+  linesFor: root => (OfsCheck failures: root) collect: [:f | OfsCheck line: f]
+
+  expected: name =>
+    text := (File readAll: "{self verdicts}/{name}.expected") unwrap
+    text lines reject: [:l | l isEmpty]
+
+  testEveryCase =>
+    self assert: self cases size > 10
+    self cases do: [:name |
+      actual := self linesFor: (self treeOf: name)
+      self
+        assert: "{name}: {actual sort join: " | "}"
+        equals: "{name}: {(self expected: name) sort join: " | "}"
+    ]
+
+  // Every sample tree of the spec fixtures has a case.
+  testEverySampleHasACase =>
+    names := (File listDirectory: self samples) unwrap
+    self assert: (names reject: [:n | self cases includes: n]) equals: #()
+
+  /// The `yaml` and `markdown` blocks of one Markdown document.
+  examplesIn: text =>
+    blocks := #()
+    open := false
+    wanted := false
+    body := #()
+    text lines do: [:line |
+      (line startsWith: "```")
+        ifTrue: [
+          open
+            ifTrue: [
+              wanted ifTrue: [blocks := blocks addFirst: (body reversed join: "\n")]
+              open := false
+            ]
+            ifFalse: [
+              open := true
+              wanted := line =:= "```yaml" or: [line =:= "```markdown"]
+              body := #()
+            ]
+        ]
+        ifFalse: [body := body addFirst: line]
+    ]
+    blocks
+
+  testEveryExampleOfTheSpecIsInACase =>
+    covered := self cases flatMap: [:name |
+      #("{self samples}/{name}", "{self verdicts}/{name}.with")
+        flatMap: [:dir | (self filesIn: dir) collect: [:p | (File readAll: "{dir}/{p}") unwrap]]
+    ]
+    documents := (self filesIn: self docsSource) select: [:p | p endsWith: ".md"]
+    examples := documents flatMap: [:p |
+      text := (File readAll: "{self docsSource}/{p}") unwrap
+      (self examplesIn: text) collect: [:block | {p, block}]
+    ]
+    self assert: examples size > 10
+    missing := examples reject: [:example |
+      {_, block} := example
+      // SPEC.md §3 shows the shape of a Markdown file, not a resource.
+      (block includesSubstring: "# YAML mapping validated against")
+        or: [covered anySatisfy: [:content | content includesSubstring: block]]
+    ]
+    self
+      assert: (missing collect: [:m |
+        {path, block} := m
+        "{path}: {block lines first}"
+      ]
+      )
+      equals: #()
+
+  // Two readings of ofs cannot be committed as files: a link, which a package
+  // must not carry, and a skill of more than 5 MB.
+  testSymlinksAndOversizedSkills =>
+    root := self treeOf: "docs"
+    SymlinkedTree link: "{root}/runners/linked.yaml" to: "linux-standard.yaml"
+    SymlinkedTree link: "{root}/skills/crash-investigation/notes.md" to: "SKILL.md"
+    (File mkdirAll: "{root}/skills/big") unwrap
+    skill := "---\nname: big\ndescription: d\n---\n"
+    self write: skill to: "{root}/skills/big/SKILL.md"
+    // 2^23 bytes, 8 MB.
+    data := (1 to: 23) inject: "x" into: [:acc :_ | acc ++ acc]
+    self write: data to: "{root}/skills/big/data.txt"
+    self
+      assert: (self linesFor: root) sort
+      equals: #(
+        "runners/linked.yaml: symlink", "skills/big/SKILL.md: too_large",
+        "skills/crash-investigation/notes.md: symlink"
+      )

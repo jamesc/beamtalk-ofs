@@ -1,0 +1,2 @@
+factory.yaml:blueprint.stages.engineering.extends: unsupported
+workers/task-worker/worker.md:extends: unsupported
