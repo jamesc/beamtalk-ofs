@@ -33,8 +33,8 @@ and, for Markdown, the body). Nothing is validated beyond "parses". `data` is a
   `automations/<name>/automation.md`, `runners/<name>.yaml`,
   `webhooks/<name>.yaml`, `scorers/<slug>/scorer.md`, `imports/<alias>.yaml`
   (or `.yml`), overrides of imported components (`workers/@<alias>/<name>/...`),
-  and `.yaml`/`.yml`/`.md` files under `benchmarks/<suite>/`. Other files are
-  ignored.
+  `.yaml`/`.yml`/`.md` files under `benchmarks/<suite>/`, and skill folders
+  (below). Other files are ignored.
 - Only `workers/<name>/worker.md`, `automations/<name>/automation.md` and
   `scorers/<slug>/scorer.md` are resources; deeper files are ignored. Only
   `benchmarks/` may nest.
@@ -63,6 +63,31 @@ to its first `=`, `:` or space, and at most 80 characters of it, because a slip
 in the YAML can put a secret in a key.
 
 The parsing is the [`yaml`](https://github.com/jamesc/beamtalk-yaml) package's.
+
+### Skills
+
+A skill is a folder with a `SKILL.md`: `skills/<name>/` for every worker,
+`workers/<worker>/skills/<name>/` for one. Each resolved `Worker` lists the
+`skills` it sees, by name, its own winning over a shared one of the same name.
+A `Skill` has its frontmatter, its body and `files`: every file of the folder
+with its bytes and whether it is executable.
+
+- All of it is read at load. A runtime writes a skill from `files`; `folder` is
+  for messages, since its files may have changed since.
+- No file in a skill folder is left out, `.git` and `.DS_Store` included.
+- A symlink, FIFO or device anywhere under a skill folder is an error.
+- A folder may hold 5 MB (5,242,880 bytes). `load:options:` with
+  `#maxSkillBytes` sets another limit. Sizes are checked before anything is read.
+
+Where the rules come from:
+
+| Rule | Source |
+|---|---|
+| Where skills are, and that a worker's own wins a name clash | Open Factory Spec §2 and §4 |
+| `name` and `description` are required, with their lengths and characters; `license`, `compatibility`, `metadata` and `allowed-tools` have their types | [Agent Skills](https://agentskills.io/specification), the format the Factory spec names |
+| `name` is the folder's name, so a clash is by that name | Agent Skills |
+| Frontmatter fields that Agent Skills does not define are kept, not rejected | `ofs`: it does not say |
+| The size limit, and no symlinks | `ofs` |
 
 ## Validating the files
 

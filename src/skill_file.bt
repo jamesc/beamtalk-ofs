@@ -1,0 +1,12 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The files of one skill folder, by path within it.
+type SkillFiles = Dictionary(String, SkillFile)
+
+/// SkillFile — one file of a skill folder, as read at load.
+///
+/// `executable` is true when the file's owner may run it.
+Value subclass: SkillFile
+  field: content :: Binary = Binary empty
+  field: executable :: Boolean = false

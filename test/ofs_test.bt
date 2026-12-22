@@ -15,5 +15,7 @@ TestCase subclass: OfsTest
           "node_modules/pkg", "runners", "webhooks_link.yaml", "workers/linked/worker.md"
         ),
         #special => #(),
-        #unreadable => #()
+        #unreadable => #(),
+        #executables => #(),
+        #sizes => #{"factory.yaml" => 8, "realdir/linux.yaml" => 10, "workers/real/worker.md" => 22}
       }

@@ -1,6 +1,10 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
+/// The options of `FactoryLoader` and `FactoryResolver`. `#maxSkillBytes` is how
+/// many bytes one skill folder may hold.
+type LoadOptions = #{?#maxSkillBytes => Integer}
+
 /// FactoryLoader — loads a factory directory into a raw `FactoryTree`.
 ///
 /// Walks the tree from `factory.yaml` without following symlinks, finds each
@@ -18,18 +22,27 @@
 /// | `scorers/<slug>/scorer.md` | `#scorer` |
 /// | `benchmarks/<suite>/…` (`.yaml`, `.yml`, `.md`) | `#benchmark` |
 /// | `imports/<alias>.yaml`, `imports/<alias>.yml` | `#import` |
+/// | `skills/<name>/SKILL.md`, `workers/<worker>/skills/<name>/SKILL.md` | `#skill` |
 /// | `<dir>/@<alias>/<name>…`, an override of an imported component | `#override` |
 ///
 /// `<dir>` is `workers`, `automations`, `scorers`, `runners` or `routers`. Any
 /// other file is ignored.
 Object subclass: FactoryLoader
 
+  /// How many bytes one skill folder may hold, unless the options say.
+  class defaultMaxSkillBytes -> Integer => 5 * 1024 * 1024
+
   /// Load the factory rooted at `root`.
   ///
   /// Returns `Result ok: tree` when every file parsed, else
   /// `Result error: errors`, a non-empty `List(LoadError)`.
   class load: root :: String -> Result(FactoryTree, List(LoadError)) =>
-    tree := self read: root
+    self load: root options: #{}
+
+  /// As `load:`, with `#maxSkillBytes` for the limit on one skill folder.
+  class load: root :: String
+      options: options :: LoadOptions -> Result(FactoryTree, List(LoadError)) =>
+    tree := self read: root options: options
     tree errors isEmpty ifTrue: [Result ok: tree] ifFalse: [Result error: tree errors]
 
   /// Load what can be loaded of the factory rooted at `root`.
@@ -37,7 +50,10 @@ Object subclass: FactoryLoader
   /// The tree holds the files that parsed, and in `errors` the problems of the
   /// others. It is for checking the good files next to the bad ones: use
   /// `load:` for a tree that is whole.
-  class read: root :: String -> FactoryTree =>
+  class read: root :: String -> FactoryTree => self read: root options: #{}
+
+  /// As `read:`, with the options of `load:options:`.
+  class read: root :: String options: options :: LoadOptions -> FactoryTree =>
     scan := [Ofs scanTree: root]
       on: Error
       do: [:e |
@@ -54,13 +70,16 @@ Object subclass: FactoryLoader
       ]
     symlinks := ((scan at: #symlinks) select: [:p | self matters: p])
       collect: [:p | LoadError path: p line: nil kind: #symlink message: "symlink not followed"]
-    special := ((scan at: #special) select: [:p | (self classify: p) isNil not]) collect: [:p |
-      LoadError
-        path: p
-        line: nil
-        kind: #unreadable
-        message: "not a regular file (FIFO, socket or device)"
-    ]
+    special := ((scan at: #special)
+      select: [:p | (self classify: p) isNil not or: [self isInSkills: (p splitOn: "/")]]
+    )
+      collect: [:p |
+        LoadError
+          path: p
+          line: nil
+          kind: #unreadable
+          message: "not a regular file (FIFO, socket or device)"
+      ]
     unreadable := (scan at: #unreadable) collect: [:p |
       LoadError
         path: p
@@ -68,8 +87,14 @@ Object subclass: FactoryLoader
         kind: #unreadable
         message: "cannot list this directory, or its name is not valid UTF-8"
     ]
-    errors := symlinks ++ special ++ unreadable
     files := scan at: #files
+    folders := self skillFoldersIn: root scan: scan
+    skills := self
+      loadSkills: folders
+      in: root
+      scan: scan
+      limit: (options at: #maxSkillBytes ifAbsent: [self defaultMaxSkillBytes])
+    errors := symlinks ++ special ++ unreadable ++ (skills at: #errors)
     missing := (files includes: "factory.yaml")
       ifTrue: [#()]
       ifFalse: [
@@ -100,16 +125,21 @@ Object subclass: FactoryLoader
           ]
           )
       ]
-    FactoryTree
-      root: root
-      resources: resources
-      files: files
-      errors: (ErrorCap loading: errors ++ missing ++ fileErrors)
+    FactoryTree new: #{
+      #root => root,
+      #resources => (resources ++ (skills at: #resources)) sort: [:a :b | a path <= b path],
+      #files => files,
+      #errors => (ErrorCap loading: errors ++ missing ++ fileErrors),
+      #skillFiles => skills at: #files
+    }
 
   /// Load one file: `Result ok: #(resource)`, or `Result ok: #()` when the
   /// path is not a resource.
   class loadPath: path :: String in: root :: String -> Result(List(Resource), List(LoadError)) =>
-    (self classify: path) match: [
+    info := self classify: path
+    // Skills are read a folder at a time: see `loadSkills:in:scan:limit:`.
+    (info notNil and: [(info at: #kind) =:= #skill]) ifTrue: [^Result ok: #()]
+    info match: [
       nil -> Result ok: #();
       info -> (self loadFile: path in: root as: info) match: [
         Result ok: r -> Result ok: #(r);
@@ -150,12 +180,148 @@ Object subclass: FactoryLoader
         ]
       ]
 
+  /// Each directory of `skills/` and of `workers/<name>/skills/`. Git keeps no
+  /// empty directory, but a disk does, so they are listed and not only inferred
+  /// from the files.
+  class skillFoldersIn: root :: String scan: scan :: Dictionary(Dynamic, Dynamic) -> List(String) =>
+    // What is here but could not be read has its own error.
+    other :: List(String) := (scan at: #symlinks) ++ (scan at: #unreadable) ++ (scan at: #special)
+    workers := (self directoriesIn: "workers" root: root skipping: other)
+      reject: [:d | (d splitOn: "/") last startsWith: "@"]
+    parents := #("skills") ++ (workers collect: [:w | "{w}/skills"])
+    parents flatMap: [:parent | self directoriesIn: parent root: root skipping: other]
+
+  /// Read the skill folders, each file once. Answers `#resources` (their
+  /// `SKILL.md`), `#files` (every file of each folder) and `#errors`.
+  class loadSkills: folders :: List(String)
+      in: root :: String
+      scan: scan :: Dictionary(Dynamic, Dynamic)
+      limit: limit :: Integer -> Dictionary =>
+    resources := #()
+    contents := #{}
+    errors := #()
+    folders do: [:folder |
+      (self loadSkill: folder in: root scan: scan limit: limit) match: [
+        Result ok: nil -> nil;
+        Result ok: skill -> [
+          resources := resources addFirst: (skill at: #resource)
+          contents := contents at: folder put: (skill at: #files)
+        ] value;
+        Result error: errs -> errors := errors ++ errs
+      ]
+    ]
+    #{#resources => resources, #files => contents, #errors => errors}
+
+  /// One skill folder, as `#{#resource, #files}`, or nil when its `SKILL.md`
+  /// cannot be followed, which has its own error.
+  class loadSkill: folder :: String
+      in: root :: String
+      scan: scan :: Dictionary(Dynamic, Dynamic)
+      limit: limit :: Integer -> Result(Dictionary | Nil, List(LoadError)) =>
+    path := "{folder}/SKILL.md"
+    files :: List(String) := scan at: #files
+    (files includes: path) ifFalse: [
+      other :: List(String) := (scan at: #symlinks) ++ (scan at: #unreadable) ++ (scan at: #special)
+      (other includes: path) ifTrue: [^Result ok: nil]
+      ^self skillError: path kind: #missing_file message: "a skill folder needs a SKILL.md"
+    ]
+    mine := files select: [:f | f startsWith: "{folder}/"]
+    // Sizes come from the scan, so that a huge file is never read.
+    sizes :: Dictionary := scan at: #sizes
+    total := mine inject: 0 into: [:sum :f | sum + (sizes at: f)]
+    total > limit ifTrue: [
+      ^self
+        skillError: path
+        kind: #too_large
+        message: "the skill folder holds {total} bytes; the limit is {limit}"
+    ]
+    (self readFiles: mine of: folder in: root scan: scan) match: [
+      Result ok: contents -> self parseSkill: folder files: contents;
+      Result error: errs -> Result error: errs
+    ]
+
+  class skillError: path :: String
+      kind: kind :: Symbol
+      message: message :: String -> Result(Dictionary | Nil, List(LoadError)) =>
+    Result error: #(LoadError path: path line: nil kind: kind message: message)
+
+  /// The content of each of `paths`, by its path within `folder`.
+  class readFiles: paths :: List(String)
+      of: folder :: String
+      in: root :: String
+      scan: scan :: Dictionary(Dynamic, Dynamic) -> Result(SkillFiles, List(LoadError)) =>
+    executables :: List(String) := scan at: #executables
+    contents := #{}
+    failed := #()
+    paths do: [:path |
+      (File readBinary: "{root}/{path}") match: [
+        Result ok: bytes ->
+          contents := contents
+            at: (path drop: folder size + 1)
+            put: (SkillFile content: bytes executable: (executables includes: path));
+        Result error: _ ->
+          failed := failed
+            addFirst: (LoadError path: path line: nil kind: #unreadable message: "cannot read file")
+      ]
+    ]
+    failed isEmpty ifTrue: [Result ok: contents] ifFalse: [Result error: failed reversed]
+
+  /// Parse the `SKILL.md` among the files already read.
+  class parseSkill: folder :: String
+      files: contents :: SkillFiles -> Result(Dictionary | Nil, List(LoadError)) =>
+    path := "{folder}/SKILL.md"
+    skillFile := contents at: "SKILL.md"
+    skillFile content asString match: [
+      Result ok: text -> (FrontmatterFile parseOrdered: text path: path) match: [
+        Result ok: p ->
+          Result ok: #{
+            #files => contents,
+            #resource => Resource
+              kind: #skill
+              name: (folder splitOn: "/") last
+              path: path
+              data: p data
+              body: p body
+          };
+        Result error: errs -> Result error: errs
+      ];
+      Result error: _ -> self skillError: path kind: #unreadable message: "file is not valid UTF-8"
+    ]
+
+  /// The directories directly in `parent`, sorted, without following links.
+  /// `skipped` are the paths that the scan did not enter.
+  class directoriesIn: parent :: String
+      root: root :: String
+      skipping: skipped :: List(String) -> List(String) =>
+    parts := parent splitOn: "/"
+    reached := (1 to: parts size)
+      inject: true
+      into: [:ok :i | ok and: [(skipped includes: ((parts take: i) join: "/")) not]]
+    reached ifFalse: [^#()]
+    (File listDirectory: "{root}/{parent}") match: [
+      Result ok: names ->
+        (names sort collect: [:name | "{parent}/{name}"])
+          select: [:p | (skipped includes: p) not and: [File isDirectory: "{root}/{p}"]];
+      Result error: _ -> #()
+    ]
+
+  /// True for `skills`, `workers/<name>/skills` and anything below them.
+  class isInSkills: parts :: List(String) -> Boolean =>
+    parts first =:= "skills" or: [
+      parts size > 2 and: [
+        parts first =:= "workers"
+          and: [(parts at: 3) =:= "skills" and: [((parts at: 2) startsWith: "@") not]]
+      ]
+    ]
+
   /// What a relative path is, as `#{#kind, #name, #markdown}`, or nil.
   class classify: path :: String -> Dictionary | Nil =>
     parts := path splitOn: "/"
     last := parts last
     (self isOverride: parts)
       ifTrue: [^#{#kind => #override, #name => path, #markdown => (last endsWith: ".md")}]
+    (self isSkill: parts)
+      ifTrue: [^#{#kind => #skill, #name => parts at: parts size - 1, #markdown => true}]
     parts size match: [
       1 ->
         path =:= "factory.yaml"
@@ -167,6 +333,13 @@ Object subclass: FactoryLoader
         parts first =:= "benchmarks"
           ifTrue: [self classifyBenchmark: (parts at: 2) file: last]
           ifFalse: [nil]
+    ]
+
+  /// True for the `SKILL.md` of a shared or a worker's own skill.
+  class isSkill: parts :: List(String) -> Boolean =>
+    parts last =:= "SKILL.md" and: [
+      (self isInSkills: parts)
+        and: [parts size =:= (parts first =:= "skills" ifTrue: [3] ifFalse: [5])]
     ]
 
   /// The file name of a component that has a directory of its own, or nil for
@@ -245,6 +418,8 @@ Object subclass: FactoryLoader
     top := parts first
     n := parts size
     (self mayHoldOverride: parts) ifTrue: [^true]
+    // A link anywhere in a skill folder would be copied with the skill.
+    (self isInSkills: parts) ifTrue: [^true]
     top match: [
       "." -> true;
       "factory.yaml" -> n =:= 1;

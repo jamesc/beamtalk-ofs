@@ -49,6 +49,7 @@ Object subclass: FactoryValidator
       #webhook -> WebhookSpec check: n;
       #scorer -> ScorerSpec check: n;
       #import -> ImportCheck check: n;
+      #skill -> SkillSpec check: n folder: r name;
       #override ->
         n
           fail: #unsupported
@@ -95,6 +96,7 @@ Object subclass: FactoryValidator
         collect: [:r | WorkerSpec from: (SpecNode of: r) resource: r],
       #automations => (tree ofKind: #automation)
         collect: [:r | AutomationSpec from: (SpecNode of: r) resource: r],
+      #skills => (tree ofKind: #skill) collect: [:r | SkillSpec from: (SpecNode of: r) resource: r],
       #runners => (tree ofKind: #runner)
         collect: [:r | RunnerSpec from: (SpecNode of: r) resource: r],
       #webhooks => (tree ofKind: #webhook)

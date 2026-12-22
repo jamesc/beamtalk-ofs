@@ -1,0 +1,19 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Skill — one skill that a worker sees.
+///
+/// `frontmatter` holds every field of `SKILL.md` and `body` the Markdown after
+/// it. `files` holds every file of the skill folder, `SKILL.md` too, by its path
+/// within the folder. All of it is as read at load: a runtime must write a skill
+/// from `files`, not copy `folder`, whose files may since have changed. `folder`
+/// (from the factory root) is for messages. `shared` is true for a skill of
+/// `skills/`, false for one of the worker's own.
+Value subclass: Skill
+  field: name :: String = ""
+  field: description :: String = ""
+  field: frontmatter :: Dictionary = #{}
+  field: body :: String = ""
+  field: folder :: String = ""
+  field: files :: Dictionary(String, SkillFile) = #{}
+  field: shared :: Boolean = true

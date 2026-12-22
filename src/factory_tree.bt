@@ -11,6 +11,8 @@ Value subclass: FactoryTree
   field: resources :: List(Resource) = #()
   field: files :: List(String) = #()
   field: errors :: List(LoadError) = #()
+  /// The files of each skill folder, by folder and then by path within it.
+  field: skillFiles :: Dictionary(String, Dictionary(String, SkillFile)) = #{}
 
   /// The resources of one kind, e.g. `tree ofKind: #worker`.
   ofKind: kind :: Symbol -> List(Resource) =>

@@ -76,6 +76,7 @@ TestCase subclass: FactoryResolverTest
         "displayName: X", "enabled: false", "stage: t",
         "triggers: [\{provider: p, event: e, filter: \{k: v}}]"
       ),
+      "skills/k/SKILL.md" => "\{name: k, description: d}",
       "runners/r1.yaml" => "platform: \{linux: \{dockerImage: i}}",
       "webhooks/w.yaml" => "secretName: K",
       "scorers/sw/scorer.md" => self yaml: #(

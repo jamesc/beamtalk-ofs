@@ -17,7 +17,12 @@ Object subclass: FactoryResolver
   /// `describe`. A file that fails on its own does not hide the errors of the
   /// others, nor cause errors about them.
   class load: root :: String -> Result(Factory, List(LoadError | ValidationError)) =>
-    self resolve: (FactoryLoader read: root)
+    self load: root options: #{}
+
+  /// As `load:`, with `#maxSkillBytes` for the limit on one skill folder.
+  class load: root :: String
+      options: options :: LoadOptions -> Result(Factory, List(LoadError | ValidationError)) =>
+    self resolve: (FactoryLoader read: root options: options)
 
   /// Check and resolve a loaded tree. As `load:`, but for a tree already read.
   class resolve: tree :: FactoryTree -> Result(Factory, List(LoadError | ValidationError)) =>
@@ -61,8 +66,28 @@ Object subclass: FactoryResolver
       #spawnableBy => self spawners: w in: ctx,
       #settings => Settings from: (ctx settingsOf: w),
       #requiredRepos => self repositories: w requiredRepos in: ctx,
-      #prompt => w prompt
+      #prompt => w prompt,
+      #skills => self skillsOf: w name in: ctx
     }
+
+  /// The skills a worker sees: its own, and the shared ones whose name it does
+  /// not use itself.
+  class skillsOf: worker :: String in: ctx :: CheckContext -> List(Skill) =>
+    all := ctx definition skills
+    own := all select: [:s | s worker =:= worker]
+    names := own collect: [:s | s name]
+    shared := all select: [:s | s worker isNil and: [(names includes: s name) not]]
+    ((shared ++ own) sort: [:a :b | a name <= b name]) collect: [:s |
+      Skill new: #{
+        #name => s name,
+        #description => s description,
+        #frontmatter => s frontmatter,
+        #body => s body,
+        #folder => s folder,
+        #files => ctx tree skillFiles at: s folder ifAbsent: [#{}],
+        #shared => s worker isNil
+      }
+    ]
 
   /// The workers that may spawn `w`: those of the scopes that hand it a stage,
   /// or without a blueprint its `spawnableBy`, by default the foreman.
