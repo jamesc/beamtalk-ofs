@@ -42,8 +42,9 @@ Object subclass: FactoryCheck
       Console errorLine: "usage: beamtalk run FactoryCheck main: <factory directory>"
       ^Program exit: 2
     ]
-    // Some beamtalk builds pass a Binary here, which interpolates with quotes
-    // into the paths of the files.
+    // Nightly 4371f4a passes a Binary here, which interpolates with quotes into
+    // the paths of the files (fixed in beamtalk#6834). `asStringUnchecked` can
+    // go once CI installs a nightly newer than 4371f4a.
     failures := self failures: args first asStringUnchecked
     failures do: [:f |
       Console printLine: (self line: f)
