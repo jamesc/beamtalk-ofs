@@ -42,7 +42,9 @@ Object subclass: FactoryCheck
       Console errorLine: "usage: beamtalk run FactoryCheck main: <factory directory>"
       ^Program exit: 2
     ]
-    failures := self failures: args first
+    // Some beamtalk builds pass a Binary here, which interpolates with quotes
+    // into the paths of the files.
+    failures := self failures: args first asStringUnchecked
     failures do: [:f |
       Console printLine: (self line: f)
       Console printLine: "    {self detail: f}"
