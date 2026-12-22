@@ -1,0 +1,186 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Skills, shared and per worker, loaded from a tree on disk.
+TestCase subclass: SkillsTest
+
+  /// Write a tree with a foreman `f`, a worker `w` and `files`, and answer its root.
+  tree: name files: files =>
+    root := "_build/ofs_skills/{name}"
+    File deleteAll: root
+    all := #{
+      "factory.yaml" => "schemaVersion: 0.2.0\nname: n\nrepositories: [\{owner: o, name: r}]\nworkerDefaults: \{model: m}\n",
+      "workers/f/worker.md" => "---\nworkerRole: foreman\n---\n",
+      "workers/w/worker.md" => "---\n---\n"
+    } merge: files
+    all keys do: [:path |
+      parts := path splitOn: "/"
+      (File mkdirAll: "{root}/{(parts take: parts size - 1) join: "/"}") unwrap
+      (File writeAll: "{root}/{path}" contents: (all at: path)) unwrap
+    ]
+    root
+
+  skill: name about: about =>
+    "---\nname: {name}\ndescription: {about}\n---\nDo {about}.\n"
+
+  errorsOf: root =>
+    (FactoryResolver load: root) match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs collect: [:e | "{e path} {e field}:{e rule asString}"]
+    ]
+
+  skillsOf: worker in: factory => (factory worker: worker) skills
+
+  testSharedOwnAndColliding =>
+    root := self
+      tree: "resolve"
+      files: #{
+        "skills/alpha/SKILL.md" => self skill: "alpha" about: "shared alpha",
+        "skills/beta/SKILL.md" => self skill: "beta" about: "shared beta",
+        "workers/w/skills/beta/SKILL.md" => self skill: "beta" about: "own beta",
+        "workers/w/skills/gamma/SKILL.md" => self skill: "gamma" about: "own gamma"
+      }
+    factory := (FactoryResolver load: root) unwrap
+    own := self skillsOf: "w" in: factory
+    self
+      assert: (own collect: [:s | s name])
+      equals: #("alpha", "beta", "gamma")
+    self
+      assert: (own collect: [:s | s description])
+      equals: #("shared alpha", "own beta", "own gamma")
+    self
+      assert: (own collect: [:s | s shared])
+      equals: #(true, false, false)
+    self
+      assert: (own collect: [:s | s folder])
+      equals: #("skills/alpha", "workers/w/skills/beta", "workers/w/skills/gamma")
+    other := self skillsOf: "f" in: factory
+    self assert: (other collect: [:s | s description]) equals: #("shared alpha", "shared beta")
+
+  testFieldsAndBody =>
+    root := self
+      tree: "fields"
+      files: #{
+        "skills/a/SKILL.md" => "---\nname: a\ndescription: d\nlicense: MIT\nmetadata: \{k: v}\nx-mine: 1\n---\n# Steps\n"
+      }
+    s := (self skillsOf: "f" in: (FactoryResolver load: root) unwrap) first
+    self assert: (s frontmatter at: "license") equals: "MIT"
+    self assert: (s frontmatter at: "metadata") equals: #{"k" => "v"}
+    self assert: (s frontmatter at: "x-mine") equals: 1
+    self assert: s body equals: "# Steps"
+
+  testNoSkills =>
+    factory := (FactoryResolver load: (self tree: "none" files: #{})) unwrap
+    self assert: (self skillsOf: "w" in: factory) equals: #()
+
+  testFolderWithoutSkillFile =>
+    root := self
+      tree: "missing"
+      files: #{
+        "skills/a/notes.md" => "x",
+        "workers/w/skills/b/skill.md" => "x",
+        "skills/README.md" => "not a skill"
+      }
+    (File mkdirAll: "{root}/skills/empty") unwrap
+    self
+      assert: (self errorsOf: root)
+      equals: #(
+        "skills/a/SKILL.md :missing_file", "skills/empty/SKILL.md :missing_file",
+        "workers/w/skills/b/SKILL.md :missing_file"
+      )
+
+  testBadFrontmatterIsAllReported =>
+    root := self
+      tree: "bad"
+      files: #{
+        "skills/a/SKILL.md" => "---\nname: other\n---\n",
+        "skills/b/SKILL.md" => "---\nname: B_b\ndescription: ''\nmetadata: \{k: 1}\n---\n",
+        "skills/c/SKILL.md" => "no fence\n",
+        "workers/w/skills/d/SKILL.md" => "---\nname: d\ndescription: {"x" repeat: 1025}\n---\n"
+      }
+    self
+      assert: (self errorsOf: root) sort
+      equals: #(
+        "skills/a/SKILL.md description:required", "skills/a/SKILL.md name:format",
+        "skills/b/SKILL.md description:type", "skills/b/SKILL.md metadata.k:type",
+        "skills/b/SKILL.md name:format", "skills/c/SKILL.md :missing_fence",
+        "workers/w/skills/d/SKILL.md description:range"
+      )
+
+  testExtraFilesAreNotResources =>
+    root := self
+      tree: "extra"
+      files: #{
+        "skills/a/SKILL.md" => self skill: "a" about: "d",
+        "skills/a/scripts/run.sh" => "echo",
+        "skills/a/references/SKILL.md" => "not a skill of its own",
+        "skills/a/worker.md" => "no fence"
+      }
+    self assert: (self skillsOf: "f" in: (FactoryResolver load: root) unwrap) size equals: 1
+
+  testSymlinksInSkillsAreErrors =>
+    root := self tree: "links" files: #{"skills/a/SKILL.md" => self skill: "a" about: "d"}
+    (File mkdirAll: "{root}/workers/w/skills") unwrap
+    SymlinkedTree link: "{root}/skills/a/secrets" to: "/etc/passwd"
+    SymlinkedTree link: "{root}/skills/b" to: "a"
+    SymlinkedTree link: "{root}/workers/w/skills/c" to: "../../../skills/a"
+    self
+      assert: (self errorsOf: root) sort
+      equals: #("skills/a/secrets :symlink", "skills/b :symlink", "workers/w/skills/c :symlink")
+
+  testFilesAreReadOnceAtLoad =>
+    root := self
+      tree: "files"
+      files: #{
+        "skills/a/SKILL.md" => self skill: "a" about: "d",
+        "skills/a/scripts/run.sh" => "echo one\n",
+        "skills/a/notes.txt" => "n",
+        "skills/a/.hidden" => "h"
+      }
+    Erlang os cmd: "chmod u+x {root}/skills/a/scripts/run.sh"
+    factory := (FactoryResolver load: root) unwrap
+    (File writeAll: "{root}/skills/a/scripts/run.sh" contents: "echo two\n") unwrap
+    files := (self skillsOf: "f" in: factory) first files
+    self assert: files keys sort equals: #(".hidden", "SKILL.md", "notes.txt", "scripts/run.sh")
+    self assert: (files at: "scripts/run.sh") content asString unwrap equals: "echo one\n"
+    self assert: (files at: "scripts/run.sh") executable
+    self deny: (files at: "notes.txt") executable
+
+  testSkillOverTheLimit =>
+    root := self
+      tree: "large"
+      files: #{
+        "skills/a/SKILL.md" => self skill: "a" about: "d",
+        "skills/a/big.bin" => "x" repeat: 2000
+      }
+    size := (self skill: "a" about: "d") size + 2000
+    (FactoryResolver load: root options: #{#maxSkillBytes => 1000}) match: [
+      Result ok: _ -> self fail: "expected an error";
+      Result error: errs ->
+        self
+          assert: (errs collect: [:e | e describe])
+          equals: #("skills/a/SKILL.md: the skill folder holds {size} bytes; the limit is 1000")
+    ]
+    self assert: (FactoryResolver load: root options: #{#maxSkillBytes => size}) isOk
+    self assert: FactoryLoader defaultMaxSkillBytes equals: 5242880
+
+  // A file can grow between the walk, which has the sizes, and the read.
+  testLimitHoldsForTheBytesRead =>
+    root := "_build/ofs_tmp/skills_grown"
+    File deleteAll: root
+    (File mkdirAll: "{root}/skills/k") unwrap
+    skill := "---\nname: k\ndescription: d\n---\n"
+    (File writeAll: "{root}/skills/k/SKILL.md" contents: skill) unwrap
+    stale := (Ofs scanTree: root) at: #sizes put: #{"skills/k/SKILL.md" => 0}
+    (FactoryLoader loadSkill: "skills/k" in: root scan: stale limit: 10) match: [
+      Result ok: _ -> self fail: "the limit was not applied";
+      Result error: errors ->
+        self
+          assert: (errors collect: [:e | "{e path} {e rule asString}"])
+          equals: #("skills/k/SKILL.md too_large")
+    ]
+
+  testSpecialFileInASkillIsReported =>
+    root := self tree: "fifo" files: #{"skills/a/SKILL.md" => self skill: "a" about: "d"}
+    Erlang os cmd: "mkfifo {root}/skills/a/pipe"
+    self assert: (self errorsOf: root) equals: #("skills/a/pipe :unreadable")

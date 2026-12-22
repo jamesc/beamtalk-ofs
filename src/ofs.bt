@@ -12,6 +12,8 @@ sealed Object subclass: Ofs native: ofs_native
   /// `root`: `#files` (regular files), `#symlinks` (to a file or a directory;
   /// never entered), `#special` (FIFOs, sockets, devices) and `#unreadable`
   /// (directories that cannot be listed, and names that are not valid UTF-8).
+  /// `#executables` lists the regular files their owner may execute, and
+  /// `#sizes` is a dictionary from each regular file to its size in bytes.
   /// An unreadable directory does not stop the walk. Raises only when `root`
   /// itself cannot be read.
   class scanTree: root :: String -> Dictionary => self delegate

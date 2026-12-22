@@ -20,14 +20,16 @@ cannot list or read are reported, not dropped.
 -doc """
 Walk `Root` without following symlinks.
 
-Returns `#{files, symlinks, special, unreadable}`, each a sorted list of
-`/`-separated paths relative to `Root`:
+Returns `#{files, symlinks, special, unreadable, executables, sizes}`. All but
+`sizes` are sorted lists of `/`-separated paths relative to `Root`:
 
 * `files`: regular files.
 * `symlinks`: symlinks to a file or a directory; never entered.
 * `special`: FIFOs, sockets, devices and other non-regular files.
 * `unreadable`: directories that cannot be listed, and entries whose names
   are not valid UTF-8 (shown with their bytes read as Latin-1).
+* `executables`: the regular files that their owner may execute.
+* `sizes`: a map from each regular file to its size in bytes.
 
 A directory that cannot be listed does not stop the walk. Raises a
 `#beamtalk_error{}` only when `Root` itself is not a readable directory.
@@ -46,7 +48,12 @@ scanTree(Root) when is_binary(Root) ->
                 {ok, _} ->
                     {Files, Links, Special, Bad} = walk(Root, <<>>, {[], [], [], []}),
                     #{
-                        files => strings(Files),
+                        files => strings([F || {F, _, _} <- Files]),
+                        executables => strings([F || {F, _, true} <- Files]),
+                        sizes => maps:from_list([
+                            {beamtalk_primitive:string_from_binary(F), Size}
+                         || {F, Size, _} <- Files
+                        ]),
                         symlinks => strings(Links),
                         special => strings(Special),
                         unreadable => strings(Bad)
@@ -57,7 +64,14 @@ scanTree(Root) when is_binary(Root) ->
                     })
             end;
         {ok, #file_info{type = symlink}} ->
-            #{files => [], symlinks => strings([<<".">>]), special => [], unreadable => []};
+            #{
+                files => [],
+                symlinks => strings([<<".">>]),
+                special => [],
+                unreadable => [],
+                executables => [],
+                sizes => #{}
+            };
         {ok, _} ->
             raise(io_error, 'scanTree:', <<"Not a directory">>, #{path => Root});
         {error, Reason} ->
@@ -86,11 +100,16 @@ entry(Root, Rel, Name, {F, L, S, U} = Acc) ->
             {F, L, S, [display(ChildRel) | U]};
         true ->
             case file:read_link_info(join(Root, ChildRel)) of
-                {ok, #file_info{type = symlink}} -> {F, [ChildRel | L], S, U};
-                {ok, #file_info{type = directory}} -> walk(Root, ChildRel, Acc);
-                {ok, #file_info{type = regular}} -> {[ChildRel | F], L, S, U};
-                {ok, _} -> {F, L, [ChildRel | S], U};
-                {error, _} -> {F, L, S, [ChildRel | U]}
+                {ok, #file_info{type = symlink}} ->
+                    {F, [ChildRel | L], S, U};
+                {ok, #file_info{type = directory}} ->
+                    walk(Root, ChildRel, Acc);
+                {ok, #file_info{type = regular, size = Size, mode = Mode}} ->
+                    {[{ChildRel, Size, Mode band 8#100 =/= 0} | F], L, S, U};
+                {ok, _} ->
+                    {F, L, [ChildRel | S], U};
+                {error, _} ->
+                    {F, L, S, [ChildRel | U]}
             end
     end.
 

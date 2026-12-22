@@ -6,7 +6,8 @@
 /// `spawnableBy` names the workers that may start this one as a child run. With
 /// a blueprint, that is every worker that drives a scope with a stage of this
 /// worker. `requiredRepos` has the code forge of each repository filled in from
-/// `factory.yaml`.
+/// `factory.yaml`. `skills` are those the worker sees, ordered by name: the
+/// shared ones and its own, its own winning where both have a name.
 Value subclass: Worker
   field: path :: String = ""
   field: name :: String = ""
@@ -16,3 +17,4 @@ Value subclass: Worker
   field: settings :: Settings = Settings new
   field: requiredRepos :: List(RepositorySpec) = #()
   field: prompt :: String = ""
+  field: skills :: List(Skill) = #()

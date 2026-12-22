@@ -1,0 +1,58 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SkillSpec — a decoded `SKILL.md`, shared (`skills/<name>/`) or one worker's
+/// own (`workers/<worker>/skills/<name>/`).
+///
+/// The rules are those of the Agent Skills format, which the spec uses for
+/// skills. `frontmatter` holds every field, the unknown ones too. `body` is the
+/// Markdown after it. `folder` is the skill's directory, from the factory root,
+/// and `worker` is nil for a shared skill.
+Value subclass: SkillSpec
+  field: path :: String = ""
+  field: folder :: String = ""
+  field: worker :: String | Nil = nil
+  field: name :: String = ""
+  field: description :: String = ""
+  field: frontmatter :: Dictionary = #{}
+  field: body :: String = ""
+
+  class check: n :: SpecNode folder: name :: String -> List(ValidationError) =>
+    #(
+      n require: #("name", "description"),
+      n at: "name" check: [:v | self checkName: v folder: name],
+      n at: "description" check: [:v | self checkText: v upTo: 1024],
+      n at: "license" check: [:v | v text],
+      n at: "compatibility" check: [:v | self checkText: v upTo: 500],
+      n at: "metadata" check: [:v | v textMap],
+      n at: "allowed-tools" check: [:v | v text]
+    ) flatten
+
+  class checkName: v :: SpecNode folder: folder :: String -> List(ValidationError) =>
+    v isText ifFalse: [^v text]
+    name :: String := v value
+    (name size <= 64 and: [name matchesRegex: "^[a-z0-9]+(-[a-z0-9]+)*\\z"]) ifFalse: [
+      ^v fail: #format message: "must be at most 64 lowercase letters, digits and single hyphens"
+    ]
+    name =:= folder
+      ifTrue: [#()]
+      ifFalse: [v fail: #format message: "must be the name of the skill's folder"]
+
+  class checkText: v :: SpecNode upTo: max :: Integer -> List(ValidationError) =>
+    errors := v nonBlank
+    errors isEmpty ifFalse: [^errors]
+    v value size <= max
+      ifTrue: [#()]
+      ifFalse: [v fail: #range message: "must be at most {max} characters"]
+
+  class from: n :: SpecNode resource: r :: Resource -> SkillSpec =>
+    parts := r path splitOn: "/"
+    SkillSpec new: #{
+      #path => r path,
+      #folder => (parts take: parts size - 1) join: "/",
+      #worker => parts first =:= "workers" ifTrue: [parts at: 2] ifFalse: [nil],
+      #name => n get: "name",
+      #description => n get: "description",
+      #frontmatter => SpecNode plain: r data,
+      #body => r body ifNil: [""]
+    }
