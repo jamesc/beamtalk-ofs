@@ -4,8 +4,8 @@
 [[package]]
 name = "yaml"
 url = "https://github.com/jamesc/beamtalk-yaml"
-reference = "rev:f784aeeeb4472ff3c98808277ff7d68bf2cfd633"
-sha = "f784aeeeb4472ff3c98808277ff7d68bf2cfd633"
+reference = "rev:a9c6fc1de94115e8b37ca2b1699d9816943cda3e"
+sha = "a9c6fc1de94115e8b37ca2b1699d9816943cda3e"
 
 [[native_package]]
 name = "yamerl"
