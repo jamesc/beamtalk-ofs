@@ -1,0 +1,627 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The resolved `Factory`. The rules across files are in `TreeCasesTest`.
+TestCase subclass: FactoryResolverTest
+
+  resource: path yaml: yaml =>
+    data := (YamlFile parse: yaml path: path lineOffset: 0 allowEmpty: true) unwrap
+    #{#kind => kind, #name => name, #markdown => markdown} := FactoryLoader classify: path
+    Resource kind: kind name: name path: path data: data body: (markdown ifTrue: ["Do it."])
+
+  /// A valid tree of a foreman `f` and the given files, path to YAML.
+  tree: files =>
+    all := #{
+      "factory.yaml" => self factory: "model: m",
+      "workers/f/worker.md" => "workerRole: foreman"
+    } merge: files
+    FactoryTree new: #{
+      #root => ".",
+      #resources => all keys sort collect: [:p | self resource: p yaml: (all at: p)]
+    }
+
+  resolve: files => (FactoryResolver resolve: (self tree: files)) unwrap
+
+  /// A `factory.yaml` with the given `workerDefaults`, and more lines after it.
+  factory: defaults more: more =>
+    self yaml: #(
+      "schemaVersion: 0.2.0",
+      "name: n",
+      "repositories: [\{owner: o, name: r}, \{owner: o, name: s}, \{owner: o, name: t}]",
+      "workerDefaults: \{{defaults}}"
+    ) ++ more
+
+  factory: defaults => self factory: defaults more: #()
+
+  yaml: lines => lines join: "\n"
+
+  /// The effective settings of a worker `a` and an automation `x` that runs it.
+  defaults: defaults worker: worker automation: automation =>
+    f := self resolve: #{
+      "factory.yaml" => self factory: defaults,
+      "workers/f/worker.md" => "\{workerRole: foreman, model: m}",
+      "workers/a/worker.md" => "\{{worker}}",
+      "automations/x/automation.md" => self yaml: #(
+        "triggers: [\{provider: p, event: e}]", "worker: a", automation
+      ),
+      "runners/r1.yaml" => "platform: \{linux: \{dockerImage: i}}",
+      "runners/r2.yaml" => "platform: \{linux: \{dockerImage: i}}"
+    }
+    #[(f worker: "a") settings, (f automation: "x") settings]
+
+  harness => "harness: \{type: duo, model: m, reasoningLevel: high, auth: \{source: environment}}"
+
+  // --- Every field ----------------------------------------------------------------
+
+  /// A tree that sets every field to something other than its default.
+  full =>
+    self resolve: #{
+      "factory.yaml" => self yaml: #(
+        "schemaVersion: 0.2.0", "name: full", "description: a factory", "codeForges: [github]",
+        "repositories: [\{owner: o, name: r, deferred: true}]", "secrets: [FS]",
+        "mcpServers: \{fm: \{command: fc}}", "integrations: [\{type: slack}]",
+        "cloudProviders: \{aws: \{roleArn: 'arn:aws:iam::123456789012:role/x'}}",
+        "workerDefaults: \{model: m}", "blueprint:", "  worker: f", "  start: \{to: s}",
+        "  stages:", "    s:", "      displayName: S", "      description: a stage",
+        "      worker: f", "      inputs: in", "      outputs: out", "      prompt: do s",
+        "      gates: \{g: \{when: w, prompt: gp, outputs: go}}", "      to: n", "    n:",
+        "      worker: a", "      start: \{to: t}",
+        "      stages: \{t: \{worker: a, prompt: do t, to: end}}", "      to: end"
+      ),
+      "workers/a/worker.md" => self yaml: #(
+        "description: a worker", "workerRole: implement", "runner: r1", "secrets: [WS]",
+        "mcpServers: \{wm: \{command: wc}}", "requiredRepos: [\{owner: o, name: r}]"
+      ),
+      "automations/x/automation.md" => self yaml: #(
+        "displayName: X", "enabled: false", "stage: t",
+        "triggers: [\{provider: p, event: e, filter: \{k: v}}]"
+      ),
+      "runners/r1.yaml" => "platform: \{linux: \{dockerImage: i}}",
+      "webhooks/w.yaml" => "secretName: K",
+      "scorers/sw/scorer.md" => self yaml: #(
+        "name: by worker", "description: a scorer", "workers: [a]",
+        "labels: [\{value: good, score: 0.9}, \{value: bad, score: 0.1}]", "passingScore: 0.5",
+        "samplingRate: 25", "model: sm"
+      ),
+      "scorers/ss/scorer.md" => self yaml: #(
+        "name: by stage", "stages: [t]",
+        "labels: [\{value: good, score: 1}, \{value: bad, score: 0}]", "passingScore: 1"
+      ),
+      "benchmarks/b/suite.yaml" => "\{name: suite, worker: a, tasks: [k]}",
+      "benchmarks/b/tasks/k.yaml" => "\{title: task, prompt: p, successCriteria: c}"
+    }
+
+  /// Fails when a field was not filled in, one added later included. The fields
+  /// in `unset` are the ones that should have their default here.
+  assertFilled: value unset: unset =>
+    blank := value class new
+    defaults := value fieldNames select: [:f | (value fieldAt: f) =:= (blank fieldAt: f)]
+    self assert: defaults sort equals: unset sort
+
+  testEveryFieldOfTheFactory =>
+    f := self full
+    self assertFilled: f unset: #()
+    self
+      assert: f root
+      equals: "."
+    self
+      assert: f name
+      equals: "full"
+    self
+      assert: f description
+      equals: "a factory"
+    self
+      assert: f codeForges
+      equals: #("github")
+    self
+      assert: f repositories
+      equals: #(RepositorySpec owner: "o" name: "r" codeForge: "github" deferred: true)
+    self
+      assert: f secrets
+      equals: #("FS")
+    self
+      assert: (f mcpServers at: "fm") command
+      equals: "fc"
+    self
+      assert: f integrations
+      equals: #("slack")
+    self
+      assert: f cloudProviders awsRoleArn
+      equals: "arn:aws:iam::123456789012:role/x"
+    self
+      assert: f foreman
+      equals: "f"
+    self
+      assert: f blueprint worker
+      equals: "f"
+    self
+      assert: (f workers collect: [:w | w name])
+      equals: #("a", "f")
+    self
+      assert: (f automations collect: [:a | a name])
+      equals: #("x")
+    self
+      assert: (f runners collect: [:r | r name])
+      equals: #("r1")
+    self
+      assert: (f webhooks collect: [:w | w secretName])
+      equals: #("K")
+    self
+      assert: (f scorers collect: [:s | s slug])
+      equals: #("ss", "sw")
+    self
+      assert: (f suites collect: [:s | s name])
+      equals: #("suite")
+    self
+      assert: (f tasks collect: [:t | t title])
+      equals: #("task")
+
+  testEveryFieldOfAWorkerAndAnAutomation =>
+    f := self full
+    repo := RepositorySpec owner: "o" name: "r" codeForge: "github" deferred: false
+    w := f worker: "a"
+    self assertFilled: w unset: #()
+    self assert: w path equals: "workers/a/worker.md"
+    self assert: w name equals: "a"
+    self assert: w description equals: "a worker"
+    self assert: w role equals: #implement
+    self assert: w spawnableBy equals: #("f")
+    self assert: w settings model equals: "m"
+    self assert: w settings runner equals: "r1"
+    self assert: w settings secrets equals: #("WS")
+    self assert: w settings mcpServers keys equals: #("wm")
+    self assert: w requiredRepos equals: #(repo)
+    self assert: w prompt equals: "Do it."
+    x := f automation: "x"
+    self assertFilled: x unset: #()
+    self
+      assert: x path
+      equals: "automations/x/automation.md"
+    self
+      assert: x name
+      equals: "x"
+    self
+      assert: x displayName
+      equals: "X"
+    self
+      assert: x enabled
+      equals: false
+    self
+      assert: x worker
+      equals: "a"
+    self
+      assert: x stage
+      equals: "t"
+    self
+      assert: x settings
+      equals: w settings
+    self
+      assert: x requiredRepos
+      equals: #(repo)
+    self
+      assert: x triggers
+      equals: #(
+        TriggerSpec provider: "p" event: "e" filter: #{"k" => "v"} cron: nil scheduleName: nil
+      )
+    self
+      assert: x prompt
+      equals: "Do it."
+
+  testEveryFieldOfAScorer =>
+    #[byStage, byWorker] := self full scorers asArray
+    self assertFilled: byWorker unset: #(#stages)
+    self assert: byWorker path equals: "scorers/sw/scorer.md"
+    self assert: byWorker slug equals: "sw"
+    self assert: byWorker name equals: "by worker"
+    self assert: byWorker description equals: "a scorer"
+    self assert: byWorker workers equals: #("a")
+    self assert: (byWorker labels collect: [:l | l value]) equals: #("good", "bad")
+    self assert: (byWorker labels collect: [:l | l score]) equals: #(0.9, 0.1)
+    self assert: byWorker passingScore equals: 0.5
+    self assert: byWorker samplingRate equals: 25
+    self assert: byWorker settings model equals: "sm"
+    self assert: byWorker rubric equals: "Do it."
+    self assert: byStage workers equals: nil
+    self assert: byStage stages equals: #("t")
+
+  testEveryFieldOfAStage =>
+    f := self full
+    s := f stage: "s"
+    self assertFilled: s unset: #(#scope)
+    self assert: s name equals: "s"
+    self assert: s displayName equals: "S"
+    self assert: s description equals: "a stage"
+    self assert: s worker equals: "f"
+    self assert: s run equals: #inline
+    self assert: s inputs equals: "in"
+    self assert: s outputs equals: "out"
+    self assert: s prompt equals: "do s"
+    self assert: s gates equals: #(GateSpec name: "g" when: "w" prompt: "gp" outputs: "go")
+    self assert: s to equals: #(EdgeSpec stage: "n" when: nil)
+    self assertFilled: f blueprint unset: #()
+    self assertFilled: (f stage: "n") scope unset: #()
+    self assert: (f stage: "n") scope start equals: #(EdgeSpec stage: "t" when: nil)
+
+  // --- The cascade ----------------------------------------------------------------
+  testOmittedFieldsInherit =>
+    defaults := "model: m, runner: r1, secrets: [A], mcpServers: \{s: \{command: c}}"
+    #[worker, automation] := self defaults: defaults worker: "" automation: ""
+    self assert: worker model equals: "m"
+    self assert: worker harness equals: nil
+    self assert: worker runner equals: "r1"
+    self assert: worker secrets equals: #("A")
+    self assert: (worker mcpServers at: "s") command equals: "c"
+    self assert: automation equals: worker
+
+  testListsAndMapsReplace =>
+    #[worker, automation] := self
+      defaults: "model: m, secrets: [A, B], mcpServers: \{s: \{command: c}, t: \{command: c}}"
+      worker: "secrets: [C], mcpServers: \{u: \{command: d}}"
+      automation: "secrets: [D]"
+    self assert: worker secrets equals: #("C")
+    self assert: worker mcpServers keys equals: #("u")
+    self assert: automation secrets equals: #("D")
+    self assert: automation mcpServers keys equals: #("u")
+
+  testEmptyListsAndMapsClear =>
+    #[worker, automation] := self
+      defaults: "model: m, secrets: [A], mcpServers: \{s: \{command: c}}"
+      worker: "secrets: []"
+      automation: "mcpServers: \{}"
+    self assert: worker secrets equals: #()
+    self assert: worker mcpServers keys equals: #("s")
+    self assert: automation secrets equals: #()
+    self assert: automation mcpServers equals: #{}
+
+  testNullModelInherits =>
+    #[worker, automation] := self
+      defaults: "model: m"
+      worker: "model: null"
+      automation: "model: null"
+    self assert: worker model equals: "m"
+    self assert: automation model equals: "m"
+    #[harnessed, _] := self defaults: self harness worker: "model: null" automation: ""
+    self assert: harnessed harness type equals: "duo"
+
+  testNullRunnerInherits =>
+    #[worker, automation] := self
+      defaults: "model: m, runner: r1"
+      worker: "runner: null"
+      automation: "runner: null"
+    self assert: worker runner equals: "r1"
+    self assert: automation runner equals: "r1"
+    #[other, inherited] := self defaults: "model: m, runner: r1" worker: "runner: r2" automation: ""
+    self assert: other runner equals: "r2"
+    self assert: inherited runner equals: "r2"
+
+  testNullHarnessTypeAndModelInherit =>
+    #[worker, automation] := self
+      defaults: self harness
+      worker: "harness: \{type: null, model: n}"
+      automation: "harness: \{type: duo, model: null}"
+    expected := Harness
+      type: "duo"
+      model: "n"
+      reasoningLevel: "high"
+      auth: (HarnessAuthSpec source: #environment secretName: nil)
+    self assert: worker harness equals: expected
+    self assert: automation harness equals: expected
+
+  testNullReasoningLevelClears =>
+    #[worker, automation] := self
+      defaults: self harness
+      worker: "harness: \{reasoningLevel: null}"
+      automation: "harness: \{model: n}"
+    self assert: worker harness reasoningLevel equals: nil
+    self assert: worker harness model equals: "m"
+    self assert: worker harness auth source equals: #environment
+    self assert: automation harness reasoningLevel equals: nil
+
+  testEmptyReasoningLevelClears =>
+    #[worker, _] := self
+      defaults: self harness
+      worker: "harness: \{reasoningLevel: ''}"
+      automation: ""
+    self assert: worker harness reasoningLevel equals: nil
+
+  testNullAuthClears =>
+    #[worker, automation] := self
+      defaults: self harness
+      worker: "harness: \{auth: null}"
+      automation: "harness: \{auth: \{source: secret, secretName: K}}"
+    self assert: worker harness auth equals: nil
+    self assert: worker harness reasoningLevel equals: "high"
+    self assert: automation harness auth equals: (HarnessAuthSpec source: #secret secretName: "K")
+
+  testEmptyHarnessModelIsTheHarnessDefault =>
+    #[worker, automation] := self
+      defaults: self harness
+      worker: "harness: \{model: ''}"
+      automation: "harness: \{reasoningLevel: low}"
+    self assert: worker harness model equals: nil
+    self assert: automation harness model equals: nil
+    self assert: automation harness reasoningLevel equals: "low"
+
+  testAnotherHarnessTypeDropsTheInheritedHarness =>
+    #[worker, automation] := self
+      defaults: self harness
+      worker: "harness: \{type: codex}"
+      automation: ""
+    self
+      assert: worker harness
+      equals: (Harness type: "codex" model: nil reasoningLevel: nil auth: nil)
+    self
+      assert: automation harness
+      equals: worker harness
+
+  testModelAndHarnessReplaceEachOther =>
+    #[worker, automation] := self
+      defaults: self harness
+      worker: "model: n"
+      automation: "harness: \{type: duo}"
+    self
+      assert: worker model
+      equals: "n"
+    self
+      assert: worker harness
+      equals: nil
+    self
+      assert: automation model
+      equals: nil
+    self
+      assert: automation harness
+      equals: (Harness type: "duo" model: nil reasoningLevel: nil auth: nil)
+
+  testScorersInheritOnlyFromScorerDefaults =>
+    scorer := [:more |
+      self yaml: #(
+        "workers: [f]", "labels: [\{value: a, score: 1}, \{value: b, score: 0}]", "passingScore: 1"
+      ) ++ more
+    ]
+    f := self resolve: #{
+      "factory.yaml" => self
+        factory: "model: m, secrets: [A]"
+        more: #("scorerDefaults: \{runner: r1, mcpServers: \{s: \{command: c}}}"),
+      "runners/r1.yaml" => "platform: \{linux: \{dockerImage: i}}",
+      "scorers/x/scorer.md" => scorer value: #("name: x", "runner: null"),
+      "scorers/y/scorer.md" => scorer value: #("name: y", "model: j", "mcpServers: \{}")
+    }
+    #[x, y] := f scorers asArray
+    self assert: x settings model equals: nil
+    self assert: x settings runner equals: "r1"
+    self assert: x settings secrets equals: #()
+    self assert: x settings mcpServers keys equals: #("s")
+    self assert: y settings model equals: "j"
+    self assert: y settings mcpServers equals: #{}
+    self assert: y rubric equals: "Do it."
+
+  // --- Workers and automations -------------------------------------------------------
+  testRequiredReposAddUp =>
+    f := self resolve: #{
+      "factory.yaml" => self factory: "model: m" more: #("codeForges: [github]"),
+      "workers/f/worker.md" => self yaml: #(
+        "workerRole: foreman", "requiredRepos: [\{owner: o, name: s}, \{owner: o, name: r}]"
+      ),
+      "automations/x/automation.md" => self yaml: #(
+        "triggers: [\{provider: p, event: e}]",
+        "requiredRepos: [\{owner: o, name: t}, \{owner: o, name: r, codeForge: github}]"
+      )
+    }
+    repo := [:name | RepositorySpec owner: "o" name: name codeForge: "github" deferred: false]
+    self assert: f repositories equals: (#("r", "s", "t") collect: repo)
+    self assert: f workers first requiredRepos equals: (#("s", "r") collect: repo)
+    self assert: f automations first requiredRepos equals: (#("s", "r", "t") collect: repo)
+
+  /// The factory's one repository has no code forge, and only the worker says
+  /// which it is on.
+  testARequiredRepositoryIsListedOnce =>
+    f := self resolve: #{
+      "workers/f/worker.md" => self yaml: #(
+        "workerRole: foreman", "requiredRepos: [\{owner: o, name: r}, \{owner: o, name: s}]"
+      ),
+      "automations/x/automation.md" => self yaml: #(
+        "triggers: [\{provider: p, event: e}]",
+        "requiredRepos: [\{owner: o, name: r, codeForge: g}, \{owner: o, name: r}]"
+      )
+    }
+    repo := [:name :forge | RepositorySpec owner: "o" name: name codeForge: forge deferred: false]
+    self
+      assert: f workers first requiredRepos
+      equals: #(repo value: "r" value: nil, repo value: "s" value: nil)
+    self
+      assert: f automations first requiredRepos
+      equals: #(repo value: "r" value: "g", repo value: "s" value: nil)
+
+  testAutomationTargetsTheForemanByDefault =>
+    f := self resolve: #{
+      "workers/f/worker.md" => "\{workerRole: foreman, model: fm}",
+      "automations/x/automation.md" => "triggers: [\{provider: p, event: e}]"
+    }
+    self assert: f foreman equals: "f"
+    self assert: f automations first worker equals: "f"
+    self assert: f automations first stage equals: nil
+    self assert: f automations first settings model equals: "fm"
+
+  testSpawnableByDefaultsToTheForeman =>
+    f := self resolve: #{
+      "workers/a/worker.md" => "",
+      "workers/b/worker.md" => "spawnableBy: []",
+      "workers/c/worker.md" => "spawnableBy: [a, b]"
+    }
+    self assert: (f workers collect: [:w | w spawnableBy]) equals: #(#("f"), #(), #("a", "b"), #())
+
+  // --- The blueprint ---------------------------------------------------------------------
+  testDocsBlueprint =>
+    f := (FactoryResolver load: "test/fixtures/spec/samples/blueprint") unwrap
+    b := f blueprint
+    runs := #("triage", "spec", "implement", "handoff") collect: [:n | (b stage: n) run]
+    self assert: runs equals: #(#child, #child, #child, #inline)
+    self assert: b worker equals: "foreman"
+    self assert: b start equals: #(EdgeSpec stage: "triage" when: nil)
+    spec := f stage: "spec"
+    self
+      assert: spec prompt
+      equals: "Write a technical spec for the change.\n\nInclude a rollout plan."
+    self
+      assert: (spec gates collect: [:g | g name])
+      equals: #("infra_signoff")
+    self
+      assert: (spec to collect: [:e | e stage])
+      equals: #("spec", "implement")
+    self
+      assert: (f worker: "task-worker") spawnableBy
+      equals: #("foreman")
+    self
+      assert: (f worker: "foreman") spawnableBy
+      equals: #()
+    self
+      assert: (f worker: "task-worker") settings runner
+      equals: "linux-standard"
+    self
+      assert: (f runner: "linux-standard") vcpus
+      equals: 4
+
+  testNestedScope =>
+    f := self resolve: #{
+      "factory.yaml" => self
+        factory: "model: m"
+        more: #(
+          "blueprint:", "  worker: f", "  start: \{to: s}", "  stages:", "    s:",
+          "      worker: a", "      start: \{to: t}", "      stages:",
+          "        t: \{worker: a, prompt: p, to: u}",
+          "        u: \{worker: b, prompt: p, to: end}", "      to: end"
+        ),
+      "workers/a/worker.md" => "",
+      "workers/b/worker.md" => "model: bm",
+      "automations/x/automation.md" => "\{triggers: [\{provider: p, event: e}], stage: u}"
+    }
+    s := f stage: "s"
+    self assert: s run equals: #child
+    self assert: s prompt equals: nil
+    self assert: s scope worker equals: "a"
+    self assert: (s scope stage: "t") run equals: #inline
+    self assert: (f stage: "u") run equals: #child
+    self assert: (f stage: "nope") equals: nil
+    self assert: (f scopeOf: "s") equals: f blueprint
+    self assert: (f scopeOf: "u") equals: s scope
+    self assert: (f scopeOf: "nope") equals: nil
+    self assert: (f worker: "b") spawnableBy equals: #("a")
+    self assert: f automations first worker equals: "b"
+    self assert: f automations first settings model equals: "bm"
+
+  // --- Errors ------------------------------------------------------------------------------
+
+  /// The errors of a tree on disk with a foreman and the given files.
+  load: name files: files =>
+    root := "_build/ofs_tmp/{name}"
+    File deleteAll: root
+    all := #{
+      "factory.yaml" => self factory: "model: m",
+      "workers/f/worker.md" => "---\nworkerRole: foreman\n---\n"
+    } merge: files
+    all keysAndValuesDo: [:path :content |
+      parts := path splitOn: "/"
+      (File mkdirAll: "{root}/{(parts take: parts size - 1) join: "/"}") unwrap
+      (File writeBinary: "{root}/{path}" contents: content) unwrap
+    ]
+    root
+
+  errorsAt: root =>
+    (FactoryResolver load: root) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+
+  summary: errors =>
+    errors collect: [:e | "{e path} {e field}:{e rule asString}"]
+
+  testEveryKindOfErrorInOneCall =>
+    root := self
+      load: "every"
+      files: #{
+        "runners/r.yaml" => "a: 1\na: 2\n",
+        "webhooks/w.yaml" => "enabled: true\n",
+        "workers/a/worker.md" => "---\nrunner: z\n---\n"
+      }
+    self
+      assert: (self summary: (self errorsAt: root))
+      equals: #(
+        "runners/r.yaml :duplicate_key", "webhooks/w.yaml secretName:required",
+        "workers/a/worker.md runner:unknown_reference"
+      )
+
+  testMissingDirectoryIsOneError =>
+    self
+      assert: (self summary: (self errorsAt: "_build/ofs_tmp/nowhere"))
+      equals: #(". :unreadable")
+
+  stageWithPromptFile: path =>
+    self
+      factory: "model: m"
+      more: #(
+        "blueprint:",
+        "  worker: f",
+        "  start: \{to: s}",
+        "  stages:",
+        "    s: \{worker: f, prompt: \{file: {path}}, to: end}"
+      )
+
+  testPromptFileThatIsNotTextOrIsASymlink =>
+    root := self
+      load: "prompts"
+      files: #{
+        "factory.yaml" => self stageWithPromptFile: "stages/s.md",
+        "stages/s.md" => <<255, 254>>
+      }
+    field := "factory.yaml blueprint.stages.s.prompt.file"
+    self assert: (self summary: (self errorsAt: root)) equals: #("{field}:unreadable")
+    (File delete: "{root}/stages/s.md") unwrap
+    Erlang os cmd: "ln -s ../factory.yaml {root}/stages/s.md"
+    self assert: (self summary: (self errorsAt: root)) equals: #("{field}:unknown_reference")
+
+  testPromptFileIsReadLikeAMarkdownBody =>
+    root := self
+      load: "crlf"
+      files: #{
+        "factory.yaml" => self stageWithPromptFile: "s.md",
+        "s.md" => "{String fromCodePoint: 65279}a\r\nb\n\n"
+      }
+    self assert: ((FactoryResolver load: root) unwrap stage: "s") prompt equals: "a\nb"
+
+  testSymlinkedDirectoryDoesNotMakeItsFilesUnknown =>
+    root := self load: "linked" files: #{"workers/a/worker.md" => "---\nrunner: r\n---\n"}
+    Erlang os cmd: "ln -s ../elsewhere {root}/runners"
+    self assert: (self summary: (self errorsAt: root)) equals: #("runners :symlink")
+
+  /// Only the files inside `workers/a` are unknown, not those of `workers/ab`.
+  testSymlinkedWorkerDoesNotHideOneWithALongerName =>
+    root := self
+      load: "prefix"
+      files: #{"workers/f/worker.md" => "---\nworkerRole: foreman\nspawnableBy: [a, ab]\n---\n"}
+    Erlang os cmd: "ln -s ../elsewhere {root}/workers/a"
+    self
+      assert: (self summary: (self errorsAt: root))
+      equals: #("workers/a :symlink", "workers/f/worker.md spawnableBy[1]:unknown_reference")
+
+  testMessagesDoNotRepeatValues =>
+    files := #{
+      "factory.yaml" => self
+        factory: "model: m"
+        more: #(
+          "blueprint:", "  worker: hunter2", "  start: \{to: hunter2}", "  stages:",
+          "    s: \{worker: hunter2, prompt: \{file: hunter2}, to: hunter2}"
+        ),
+      "workers/f/worker.md" => self yaml: #(
+        "workerRole: foreman", "runner: hunter2",
+        "requiredRepos: [\{owner: hunter2, name: hunter2}]"
+      ),
+      "automations/x/automation.md" => "\{triggers: [\{provider: p, event: e}], stage: hunter2}",
+      "webhooks/w.yaml" => "\{secretName: S, deliveryIdHeader: 'hunter2:'}",
+      "benchmarks/b/suite.yaml" => "\{name: b, worker: hunter2, tasks: [hunter2]}"
+    }
+    errors := (FactoryResolver resolve: (self tree: files)) match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: errors size equals: 11
+    errors do: [:e | self deny: (e describe includesSubstring: "hunter2")]

@@ -17,9 +17,11 @@
 /// | `webhooks/<name>.yaml` | `#webhook` |
 /// | `scorers/<slug>/scorer.md` | `#scorer` |
 /// | `benchmarks/<suite>/…` (`.yaml`, `.yml`, `.md`) | `#benchmark` |
-/// | `imports/<alias>.yaml` | `#import` |
+/// | `imports/<alias>.yaml`, `imports/<alias>.yml` | `#import` |
+/// | `<dir>/@<alias>/<name>…`, an override of an imported component | `#override` |
 ///
-/// Any other file is ignored.
+/// `<dir>` is `workers`, `automations`, `scorers`, `runners` or `routers`. Any
+/// other file is ignored.
 Object subclass: FactoryLoader
 
   /// Load the factory rooted at `root`.
@@ -27,16 +29,28 @@ Object subclass: FactoryLoader
   /// Returns `Result ok: tree` when every file parsed, else
   /// `Result error: errors`, a non-empty `List(LoadError)`.
   class load: root :: String -> Result(FactoryTree, List(LoadError)) =>
+    tree := self read: root
+    tree errors isEmpty ifTrue: [Result ok: tree] ifFalse: [Result error: tree errors]
+
+  /// Load what can be loaded of the factory rooted at `root`.
+  ///
+  /// The tree holds the files that parsed, and in `errors` the problems of the
+  /// others. It is for checking the good files next to the bad ones: use
+  /// `load:` for a tree that is whole.
+  class read: root :: String -> FactoryTree =>
     scan := [Ofs scanTree: root]
       on: Error
       do: [:e |
-        ^Result error: #(
-          LoadError
-            path: "."
-            line: nil
-            kind: #unreadable
-            message: "cannot read factory directory ""{root}"""
-        )
+        ^FactoryTree new: #{
+          #root => root,
+          #errors => #(
+            LoadError
+              path: "."
+              line: nil
+              kind: #unreadable
+              message: "cannot read factory directory ""{root}"""
+          )
+        }
       ]
     symlinks := ((scan at: #symlinks) select: [:p | self matters: p])
       collect: [:p | LoadError path: p line: nil kind: #symlink message: "symlink not followed"]
@@ -86,10 +100,7 @@ Object subclass: FactoryLoader
           ]
           )
       ]
-    allErrors := errors ++ missing ++ fileErrors
-    allErrors isEmpty
-      ifTrue: [Result ok: (FactoryTree root: root resources: resources)]
-      ifFalse: [Result error: allErrors]
+    FactoryTree root: root resources: resources files: files errors: errors ++ missing ++ fileErrors
 
   /// Load one file: `Result ok: #(resource)`, or `Result ok: #()` when the
   /// path is not a resource.
@@ -139,6 +150,8 @@ Object subclass: FactoryLoader
   class classify: path :: String -> Dictionary | Nil =>
     parts := path splitOn: "/"
     last := parts last
+    (self isOverride: parts)
+      ifTrue: [^#{#kind => #override, #name => path, #markdown => (last endsWith: ".md")}]
     parts size match: [
       1 ->
         path =:= "factory.yaml"
@@ -152,7 +165,40 @@ Object subclass: FactoryLoader
           ifFalse: [nil]
     ]
 
+  /// The file name of a component that has a directory of its own, or nil for
+  /// one that is a `<name>.yaml`.
+  class componentFile: top :: String -> String | Nil =>
+    top match: [
+      "workers" -> "worker.md";
+      "automations" -> "automation.md";
+      "scorers" -> "scorer.md";
+      _ -> nil
+    ]
+
+  /// True for a path in the `@<alias>` directory of a kind that imports share.
+  class isUnderAlias: parts :: List(String) -> Boolean =>
+    parts size > 1 and: [
+      (#("workers", "automations", "scorers", "runners", "routers") includes: parts first)
+        and: [(parts at: 2) startsWith: "@"]
+    ]
+
+  /// True for an override such as `workers/@<alias>/<name>/worker.md` or
+  /// `runners/@<alias>/<name>.yaml`.
+  class isOverride: parts :: List(String) -> Boolean =>
+    (self isUnderAlias: parts) ifFalse: [^false]
+    (self componentFile: parts first) match: [
+      nil -> parts size =:= 3 and: [parts last endsWith: ".yaml"];
+      file -> parts size =:= 4 and: [parts last =:= file]
+    ]
+
+  /// True for an override, or a directory above one.
+  class mayHoldOverride: parts :: List(String) -> Boolean =>
+    depth := (self componentFile: parts first) isNil ifTrue: [3] ifFalse: [4]
+    (self isUnderAlias: parts) and: [parts size < depth or: [self isOverride: parts]]
+
   class classifyFlat: top :: String file: file :: String -> Dictionary | Nil =>
+    (top =:= "imports" and: [file endsWith: ".yml"])
+      ifTrue: [^#{#kind => #import, #name => file take: file size - 4, #markdown => false}]
     (file endsWith: ".yaml") ifFalse: [^nil]
     name := file take: file size - 5
     top match: [
@@ -194,6 +240,7 @@ Object subclass: FactoryLoader
     parts := path splitOn: "/"
     top := parts first
     n := parts size
+    (self mayHoldOverride: parts) ifTrue: [^true]
     top match: [
       "." -> true;
       "factory.yaml" -> n =:= 1;
@@ -203,6 +250,9 @@ Object subclass: FactoryLoader
       "scorers" -> n < 3 or: [n =:= 3 and: [parts last =:= "scorer.md"]];
       "runners" -> n =:= 1 or: [n =:= 2 and: [parts last endsWith: ".yaml"]];
       "webhooks" -> n =:= 1 or: [n =:= 2 and: [parts last endsWith: ".yaml"]];
-      "imports" -> n =:= 1 or: [n =:= 2 and: [parts last endsWith: ".yaml"]];
+      "imports" ->
+        n =:= 1
+          or: [n =:= 2 and: [(parts last endsWith: ".yaml") or: [parts last endsWith: ".yml"]]];
+      "routers" -> n =:= 1;
       _ -> false
     ]

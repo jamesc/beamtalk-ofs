@@ -43,8 +43,8 @@ Value subclass: BenchmarkSuiteSpec
     node mapping: [:n |
       #(
         n allow: #("runner", "model"),
-        n at: "runner" check: [:v | v nonBlank ++ v notWarp],
-        n at: "model" check: [:v | v nonBlank]
+        n at: "runner" check: [:v | v nonBlank ++ v localName],
+        n at: "model" check: [:v | v modelRef]
       ) flatten
     ]
 

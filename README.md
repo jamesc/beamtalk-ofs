@@ -3,8 +3,17 @@
 Open Factory Specification.
 
 A Beamtalk library that loads, validates and resolves an Open Factory Spec
-tree (target: open-factory-spec v0.2.0). So far it loads a tree and checks each
-file; rules across files and inherited settings come next.
+tree (target: open-factory-spec v0.2.0).
+
+```beamtalk
+(FactoryResolver load: "path/to/factory") match: [
+  Result ok: factory -> (factory worker: "implementer") settings;
+  Result error: errors -> errors collect: [:e | e describe]
+]
+```
+
+`FactoryResolver load:` does all of it in one call. The steps are also there on
+their own.
 
 ## Loading a factory tree
 
@@ -21,7 +30,8 @@ and, for Markdown, the body). Nothing is validated beyond "parses".
 
 - Resources are found by path: `workers/<name>/worker.md`,
   `automations/<name>/automation.md`, `runners/<name>.yaml`,
-  `webhooks/<name>.yaml`, `scorers/<slug>/scorer.md`, `imports/<alias>.yaml`,
+  `webhooks/<name>.yaml`, `scorers/<slug>/scorer.md`, `imports/<alias>.yaml`
+  (or `.yml`), overrides of imported components (`workers/@<alias>/<name>/...`),
   and `.yaml`/`.yml`/`.md` files under `benchmarks/<suite>/`. Other files are
   ignored.
 - Only `workers/<name>/worker.md`, `automations/<name>/automation.md` and
@@ -78,9 +88,8 @@ hand; `ofs` has no JSON Schema engine.
   from the `Resource`.
 - Under `benchmarks/<suite>/`, only `suite.yaml` and `tasks/<task>.yaml` are
   valid. Any other file the loader finds there is an `#unknown_file` error.
-- Rules in the prose of the spec but not in its schemas (one foreman, references
-  that exist, scorer labels on both sides of the passing score, a scorer's
-  rubric not empty, ...) are not checked yet.
+- Rules in the prose of the spec but not in its schemas are checked by
+  `FactoryResolver`, below.
 - Stages and gates come out ordered by name. The YAML parser returns mappings as
   maps, so their order in the file is lost.
 
@@ -94,21 +103,81 @@ These are valid in the spec but are `#unsupported` errors here:
 | `hooks` | an empty list |
 | macOS and Windows runners | |
 | `extends`, anywhere | |
-| `imports/<alias>.yaml` | |
-| `warp/...` references to workers and runners | |
+| `imports/<alias>.yaml` or `.yml` | |
+| overrides of imported components, `<dir>/@<alias>/<name>` | |
+| `<alias>/<name>` and `warp/...` references to workers and runners | |
+| model routers, `model: router:<alias>/<name>` | |
 
 What sits inside a rejected `hooks`, `networkPolicy` or `extends`, and the fields
 that customise an extended blueprint or worker (`params`, `staffing`, ...), is
 not checked further.
 
+## Resolving the factory
+
+`FactoryResolver resolve:` takes a loaded tree. `FactoryResolver load:` takes a
+directory. Both check every file as above, then the rules across files, and
+return one `Factory`: typed, immutable data with no blocks in it.
+
+- Every problem in the tree comes back in one list: `LoadError` for a file that
+  does not parse, `ValidationError` for a broken rule. Both have `path`, `field`,
+  `rule` and `describe`.
+- A file that fails on its own does not hide errors in other files, and causes
+  none there. If `runners/linux.yaml` does not parse, the workers that use
+  `linux` are not told that it does not exist.
+- Every worker, automation and scorer has its effective `settings`. An automation
+  also has the `worker` that runs it, and that worker's `requiredRepos` before its
+  own.
+- `factory.yaml` lists a repository once. Where `codeForges` has exactly one entry,
+  a repository without `codeForge` is on that one. A `requiredRepos` entry without
+  `codeForge` is an error when several repositories have its owner and name.
+- Every blueprint stage has `run`: `#inline` when its worker is the worker of its
+  scope, else `#child`. `prompt` is the text, also when the blueprint names a file.
+  `Factory scopeOf:` gives the scope that directly holds a stage.
+- `Factory secrets` and `Factory mcpServers` are those at the top of
+  `factory.yaml`. The spec does not say that workers inherit them, so they are not
+  merged into any worker's settings.
+- The order of a stage's `gates` matters in the spec but is not known yet (see
+  above). Do not rely on it.
+
+### The settings cascade
+
+`workerDefaults` → worker → automation, and `scorerDefaults` → scorer. Scorers
+inherit nothing from `workerDefaults`. An automation that targets a `stage` runs
+with the settings of the stage's worker.
+
+| Field | Omitted | `null` | Set |
+|---|---|---|---|
+| `model` | inherits | inherits | replaces the inherited `model` or `harness` |
+| `harness` | inherits | not allowed | replaces an inherited `model`; merges with an inherited `harness` by field |
+| `harness.type` | inherits | inherits | replaces; a different type drops the rest of the inherited harness |
+| `harness.model` | inherits | inherits | replaces; `""` means the harness's own default |
+| `harness.reasoningLevel` | inherits | clears | replaces; `""` clears |
+| `harness.auth` | inherits | clears | replaces |
+| `runner` | inherits | inherits | replaces |
+| `secrets` | inherits | not allowed | replaces; `[]` clears |
+| `mcpServers` | inherits | not allowed | replaces; `{}` clears |
+| `requiredRepos` | the worker's | not allowed | an automation's are added to its worker's |
+
+`null` is not allowed for `model` in a scorer, in `scorerDefaults` or in
+`workerDefaults`. Outside the cascade, a null `workerRole` means `custom`, and a
+null `networkPolicy`, `description` or `displayName` means the same as leaving it
+out.
+
+A worker needs a `model` or a `harness` from some level. A `harness` with no
+`type` needs one to inherit: over an inherited `model` it is a `#required` error,
+because it would replace the model without saying what to run. The spec has no
+such rule; this is a restriction of `ofs`.
+
 ### Checked against the spec's schemas
 
-`test/fixtures/spec` holds the spec's official schemas and two tables of the
+`test/fixtures/spec` holds the spec's official schemas and three tables of the
 errors `ofs` should report: `verdicts.tsv` for the files of some sample trees,
-and `rules.tsv` for small files that each break one rule. `just test` holds
-`ofs` to both, and `just cross-check` holds
-[`check-jsonschema`](https://check-jsonschema.readthedocs.io) to both. CI runs
-both. The schemas must reject a file exactly when `ofs` reports an error, with
+`rules.tsv` for small files that each break one rule, and `trees.tsv` for small
+trees that each break one rule across files. `just test` holds `ofs` to all of
+them, and `just cross-check` holds
+[`check-jsonschema`](https://check-jsonschema.readthedocs.io) to them. CI runs
+both. Each file in `trees.tsv` is valid by its schema, apart from those marked.
+Elsewhere the schemas must reject a file exactly when `ofs` reports an error, with
 two exceptions: a feature rejected for now, and a mapping key that is not a
 string (`env: {8080: x}`), which JSON cannot express and `ofs` wants in quotes.
 

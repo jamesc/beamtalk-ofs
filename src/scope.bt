@@ -1,0 +1,29 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Scope — a blueprint, or the inside of a nested stage: a graph of stages
+/// driven by one worker.
+///
+/// `start` holds the entry edges, in the file's order. The order of `stages`
+/// means nothing: the YAML parser does not keep the order of a mapping.
+Value subclass: Scope
+  field: worker :: String = ""
+  field: start :: List(EdgeSpec) = #()
+  field: stages :: List(Stage) = #()
+
+  /// The stage of this scope with a name, or nil. Nested scopes are not
+  /// searched.
+  stage: name :: String -> Stage | Nil =>
+    self.stages detect: [:s | s name =:= name] ifNone: [nil]
+
+  /// This scope or the one nested in it that holds the stage with a name, or nil.
+  scopeOf: name :: String -> Scope | Nil =>
+    (self stage: name) isNil ifFalse: [^self]
+    nested := self.stages flatMap: [:s | s scope isNil ifTrue: [#()] ifFalse: [#(s scope)]]
+    nested do: [:s | (s scopeOf: name) ifNotNil: [:found | ^found]]
+    nil
+
+  /// Every stage of this scope and of the scopes nested in it.
+  allStages -> List(Stage) =>
+    self.stages
+      flatMap: [:s | s scope isNil ifTrue: [#(s)] ifFalse: [s scope allStages addFirst: s]]

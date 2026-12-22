@@ -4,8 +4,9 @@
 /// Resource — one loaded file of a factory tree, parsed but not validated.
 ///
 /// `kind` is `#factory`, `#worker`, `#automation`, `#runner`, `#webhook`,
-/// `#scorer`, `#benchmark` or `#import`. `name` is the worker, runner, suite
-/// or alias name (the factory is named "factory"). `path` is relative to the
+/// `#scorer`, `#benchmark`, `#import` or `#override`. `name` is the worker,
+/// runner, suite or alias name (the factory is named "factory", an override by
+/// its path). `path` is relative to the
 /// factory root. `body` is the Markdown body, or nil for a YAML file.
 Value subclass: Resource
   field: kind :: Symbol = #factory

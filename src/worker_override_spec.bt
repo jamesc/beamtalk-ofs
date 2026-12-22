@@ -15,7 +15,7 @@ Value subclass: WorkerOverrideSpec
         n require: #("worker"),
         n exactlyOne: #("model", "harness"),
         n at: "worker" check: [:v | v workerRef],
-        n at: "model" check: [:v | v nonBlank],
+        n at: "model" check: [:v | v modelRef],
         n at: "harness" check: [:v | HarnessSpec checkBenchmark: v]
       ) flatten
     ]

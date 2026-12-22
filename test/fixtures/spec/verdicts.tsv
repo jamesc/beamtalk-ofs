@@ -12,6 +12,10 @@ docs/runners/linux-standard.yaml	valid	ok	-
 docs/scorers/code-quality/scorer.md	valid	ok	-
 docs/webhooks/sentry.yaml	valid	ok	-
 docs/workers/implementer/worker.md	valid	ok	-
+blueprint/factory.yaml	valid	ok	-
+blueprint/runners/linux-standard.yaml	valid	ok	-
+blueprint/workers/foreman/worker.md	valid	ok	-
+blueprint/workers/task-worker/worker.md	valid	ok	-
 docs-readme/factory.yaml	valid	ok	-
 docs-hooks/factory.yaml	valid	hooks:unsupported	hooks are rejected for now
 docs-shared/factory.yaml	valid	blueprint.stages.engineering.extends:unsupported	extends is rejected for now

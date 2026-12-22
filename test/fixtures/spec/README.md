@@ -9,6 +9,8 @@
   it stands, with two exceptions in the `factory.yaml` files: a `blueprint`
   example is appended to the factory example, and `hooks` is left out, except in
   `docs-hooks/`, which keeps it.
+- `samples/blueprint/` is the same `factory.yaml` with the workers and the stage
+  file it needs, written for `ofs`, so that the whole tree is valid.
 - The other `samples/` are written for `ofs`: `cleared/` is valid,
   `unsupported*/` is valid in the spec but rejected by `ofs` for now,
   `non-string-keys/` has mapping keys that JSON cannot express, and `broken*/`
@@ -16,3 +18,6 @@
 - `verdicts.tsv` is the expected verdict on every sample.
 - `rules.tsv` has small files, one per line, that each break one rule or sit
   just inside it, with the errors `ofs` reports. When you add a rule, add a line.
+- `trees.tsv` has small trees, one per line, that each break one rule across
+  files or sit just inside it: the rules in the prose of `SPEC.md` that no schema
+  checks. When you add such a rule, add a line.

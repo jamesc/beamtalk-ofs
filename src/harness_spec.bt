@@ -77,3 +77,15 @@ Value subclass: HarnessSpec
         ]
         ifFalse: [nil]
       )
+
+  /// This harness with what it leaves out taken from `parent`. A harness of
+  /// another type takes nothing: a model, level or credential of one type means
+  /// nothing to another.
+  over: parent :: HarnessSpec | Nil -> HarnessSpec =>
+    parent isNil ifTrue: [^self]
+    (self.type isNil or: [self.type =:= parent type]) ifFalse: [^self]
+    HarnessSpec
+      type: parent type
+      model: (self.model ifNil: [parent model])
+      reasoningLevel: (self.reasoningLevel ifNil: [parent reasoningLevel])
+      auth: (self.auth ifNil: [parent auth])

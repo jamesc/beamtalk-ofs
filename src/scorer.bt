@@ -1,0 +1,19 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Scorer — a scorer with its effective settings.
+///
+/// It scores the runs of `workers`, or of `stages`, or whole tasks when both
+/// are nil. `rubric` is the Markdown body.
+Value subclass: Scorer
+  field: path :: String = ""
+  field: slug :: String = ""
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: workers :: List(String) | Nil = nil
+  field: stages :: List(String) | Nil = nil
+  field: labels :: List(LabelSpec) = #()
+  field: passingScore :: Number = 0
+  field: samplingRate :: Number = 100
+  field: settings :: Settings = Settings new
+  field: rubric :: String = ""

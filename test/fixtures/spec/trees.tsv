@@ -1,0 +1,202 @@
+# Whole trees that each break one rule the JSON Schemas cannot express, or sit
+# just inside it. One tree per line, tab-separated:
+#   the errors ofs reports, "path field:rule" separated by "; ", in any order, or ok
+#   the files that the schemas reject, separated by "; ", or -
+#   the changes to the base tree, as JSON
+# The base tree is the first line of the table. In the changes, a mapping is set
+# over the base file's keys; [data] or [data, "body"] is a whole file; a string is
+# the raw text of a file; null removes it. A Markdown body is "Do it." by default.
+# test/tree_cases_test.bt holds ofs to this table, and
+# scripts/cross_check.py holds the spec's schemas to it.
+base	-	{"factory.yaml": {"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"model": "m"}}, "workers/f/worker.md": {"workerRole": "foreman"}, "workers/a/worker.md": {}, "runners/r.yaml": {"platform": {"linux": {"dockerImage": "i"}}}}
+# 4: settings come from some level
+ok	-	{}
+workers/a/worker.md :required; workers/f/worker.md :required	-	{"factory.yaml": {"workerDefaults": {}}}
+ok	-	{"factory.yaml": {"workerDefaults": {}}, "workers/a/worker.md": {"model": "m"}, "workers/f/worker.md": {"harness": {"type": "duo"}}}
+workers/a/worker.md :required	-	{"factory.yaml": {"workerDefaults": {}}, "workers/a/worker.md": {"model": null}, "workers/f/worker.md": {"model": "m"}}
+workers/a/worker.md harness.type:required	-	{"workers/a/worker.md": {"harness": {"reasoningLevel": "high"}}}
+workers/a/worker.md harness.type:required	-	{"factory.yaml": {"workerDefaults": {}}, "workers/f/worker.md": {"model": "m"}, "workers/a/worker.md": {"harness": {"model": "m"}}}
+ok	-	{"factory.yaml": {"workerDefaults": {"harness": {"type": "duo", "model": "m"}}}, "workers/a/worker.md": {"harness": {"reasoningLevel": "high"}}}
+automations/x/automation.md harness.type:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "harness": {"model": "m"}}}
+automations/x/automation.md harness.type:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "worker": "a", "harness": {"auth": null}}}
+ok	-	{"workers/a/worker.md": {"harness": {"type": "duo"}}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "worker": "a", "harness": {"model": "m"}}}
+workers/a/worker.md :required	-	{"factory.yaml": {"workerDefaults": {}}, "workers/f/worker.md": {"model": "m"}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "worker": "a", "harness": {"model": "m"}}}
+# 5.1: with several code forges, every repository names one
+ok	-	{"factory.yaml": {"codeForges": ["g"]}}
+ok	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}]}}
+factory.yaml repositories[1].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "s"}]}}
+factory.yaml repositories[0].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
+# 5.1: a repository is listed once, with the one code forge filled in
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "deferred": true}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "g", "deferred": true}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "g", "deferred": true}]}}
+factory.yaml repositories[2]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "s"}, {"owner": "o", "name": "r", "deferred": true}]}}
+ok	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "h"}]}}
+ok	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}}
+ok	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "p", "name": "r"}, {"owner": "o", "name": "s"}]}}
+factory.yaml repositories[0].codeForge:required; factory.yaml repositories[1].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "deferred": true}]}}
+# 5.1: requiredRepos match a repository of the factory
+ok	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": "r"}]}}
+workers/a/worker.md requiredRepos[1]:unknown_reference	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "s"}]}}
+workers/a/worker.md requiredRepos[0]:unknown_reference	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "p", "name": "r"}]}}
+automations/x/automation.md requiredRepos[0]:unknown_reference	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": "s"}]}}
+ok	-	{"factory.yaml": {"codeForges": ["g"]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "g"}]}}
+workers/a/worker.md requiredRepos[0]:unknown_reference	-	{"factory.yaml": {"codeForges": ["g"]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
+ok	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
+workers/a/worker.md requiredRepos[0].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+ok	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
+workers/a/worker.md requiredRepos[0].codeForge:required	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+ok	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "h"}]}}
+workers/a/worker.md requiredRepos[0].codeForge:required	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+ok	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "deferred": true}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+# 5.2: exactly one foreman
+factory.yaml :foreman	-	{"workers/f/worker.md": null}
+factory.yaml :foreman	-	{"workers/f/worker.md": null, "workers/a/worker.md": null}
+workers/f/worker.md workerRole:foreman	-	{"workers/a/worker.md": {"workerRole": "foreman"}}
+workers/b/worker.md workerRole:foreman; workers/f/worker.md workerRole:foreman	-	{"workers/a/worker.md": {"workerRole": "foreman"}, "workers/b/worker.md": {"workerRole": "foreman"}}
+workers/f/worker.md workerRole:foreman	-	{"workers/a/worker.md": {"workerRole": "foreman"}, "workers/f/worker.md": {"workerRole": "foreman", "harness": {"type": "duo"}}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "harness": {"model": "m"}}}
+# 5.2: spawnableBy names workers, and is not used with a blueprint
+ok	-	{"workers/a/worker.md": {"spawnableBy": ["f"]}}
+ok	-	{"workers/a/worker.md": {"spawnableBy": []}}
+workers/a/worker.md spawnableBy[1]:unknown_reference	-	{"workers/a/worker.md": {"spawnableBy": ["f", "z"]}}
+workers/a/worker.md spawnableBy:exclusive	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/a/worker.md": {"spawnableBy": ["z"]}}
+workers/a/worker.md spawnableBy:exclusive	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/a/worker.md": {"spawnableBy": []}}
+# 5.2: runners exist, wherever one is named
+ok	-	{"factory.yaml": {"workerDefaults": {"model": "m", "runner": "r"}, "scorerDefaults": {"runner": "r"}}, "workers/a/worker.md": {"runner": "r"}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "runner": "r"}, "scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "runner": "r"}}
+ok	-	{"factory.yaml": {"workerDefaults": {"model": "m", "runner": null}}, "workers/a/worker.md": {"runner": null}}
+factory.yaml workerDefaults.runner:unknown_reference	-	{"factory.yaml": {"workerDefaults": {"model": "m", "runner": "z"}}}
+factory.yaml agentDefaults.runner:unknown_reference	-	{"factory.yaml": [{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "agentDefaults": {"model": "m", "runner": "z"}}]}
+factory.yaml scorerDefaults.runner:unknown_reference	-	{"factory.yaml": {"scorerDefaults": {"runner": "z"}}}
+workers/a/worker.md runner:unknown_reference	-	{"workers/a/worker.md": {"runner": "z"}}
+automations/x/automation.md runner:unknown_reference	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "runner": "z"}}
+scorers/x/scorer.md runner:unknown_reference	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "runner": "z"}}
+benchmarks/b/suite.yaml correctnessScorer.runner:unknown_reference	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "correctnessScorer": {"runner": "z"}}}
+# 5.3: the blueprint's own worker is the foreman
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.worker:foreman	-	{"factory.yaml": {"blueprint": {"worker": "a", "start": {"to": "s"}, "stages": {"s": {"worker": "f", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.worker:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "z", "start": {"to": "s"}, "stages": {"s": {"worker": "f", "prompt": "p", "to": "end"}}}}}
+factory.yaml :foreman	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/f/worker.md": {"workerRole": "custom"}}
+# 5.3: stage workers and prompt files exist
+factory.yaml blueprint.stages.s.worker:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "z", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.stages.s.stages.t.worker:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "z", "prompt": "p", "to": "end"}}, "to": "end"}}}}}
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "stages/s.md"}, "to": "end"}}}}, "stages/s.md": "Do it."}
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "./docs/../stages//s.md"}, "to": "end"}}}}, "stages/s.md": "Do it."}
+factory.yaml blueprint.stages.s.prompt.file:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "stages/s.md"}, "to": "end"}}}}}
+factory.yaml blueprint.stages.s.prompt.file:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "stages"}, "to": "end"}}}}, "stages/s.md": "Do it."}
+factory.yaml blueprint.stages.s.prompt.file:format	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "../s.md"}, "to": "end"}}}}}
+factory.yaml blueprint.stages.s.prompt.file:format	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "stages/../../s.md"}, "to": "end"}}}}}
+factory.yaml blueprint.stages.s.prompt.file:format	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": {"file": "/stages/s.md"}, "to": "end"}}}}, "stages/s.md": "Do it."}
+# 5.3: stage names are unique in the whole blueprint
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}, "u": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.stages.s.stages.s:duplicate	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}}}}
+factory.yaml blueprint.stages.u.stages.t:duplicate	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "u"}, "u": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}}}}
+# 5.3: worker containment is acyclic, and the foreman is only at the root
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "b", "start": {"to": "u"}, "stages": {"u": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}, "to": "end"}}}}, "workers/b/worker.md": {}}
+factory.yaml blueprint.stages.s.worker:cycle	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "f", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}}}}
+factory.yaml blueprint.stages.s.stages.t.worker:cycle	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "start": {"to": "u"}, "stages": {"u": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}, "to": "end"}}}}}
+factory.yaml blueprint.stages.s.stages.t.worker:cycle; factory.yaml blueprint.stages.s.stages.t.stages.u.worker:cycle	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "b", "start": {"to": "u"}, "stages": {"u": {"worker": "a", "start": {"to": "v"}, "stages": {"v": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}, "to": "end"}}, "to": "end"}}}}, "workers/b/worker.md": {}}
+factory.yaml blueprint.stages.s.stages.t.worker:cycle; factory.yaml blueprint.stages.x.stages.y.worker:cycle	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "b", "start": {"to": "u"}, "stages": {"u": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}, "to": "x"}, "x": {"worker": "b", "start": {"to": "y"}, "stages": {"y": {"worker": "a", "start": {"to": "z"}, "stages": {"z": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}, "to": "end"}}}}, "workers/b/worker.md": {}}
+factory.yaml blueprint.stages.s.stages.t.worker:foreman	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "f", "prompt": "p", "to": "end"}}, "to": "end"}}}}}
+factory.yaml blueprint.stages.s.stages.t.worker:foreman	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "f", "start": {"to": "u"}, "stages": {"u": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}, "to": "end"}}}}}
+# 5.3: start and to lead to stages of the same scope
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": [{"stage": "t", "when": "x"}, {"stage": "end", "when": "y"}]}, "t": {"worker": "a", "prompt": "p", "to": "s"}}}}}
+factory.yaml blueprint.start.to:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "z"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.start.to:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "end"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.start.to[1].stage:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": [{"stage": "s", "when": "x"}, {"stage": "end", "when": "y"}]}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.stages.s.to:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "z"}}}}}
+factory.yaml blueprint.stages.s.to[1].stage:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": [{"stage": "end", "when": "x"}, {"stage": "z", "when": "y"}]}}}}}
+factory.yaml blueprint.stages.s.stages.t.to:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "u"}}, "to": "u"}, "u": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.stages.s.to:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "t"}}}}}
+# 5.3: end can be reached from start in every scope
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}, "t": {"worker": "a", "prompt": "p", "to": "t"}}}}}
+factory.yaml blueprint.start.to:unreachable	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "s"}, "t": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.start.to:unreachable	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "t"}, "t": {"worker": "a", "prompt": "p", "to": "s"}, "u": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+factory.yaml blueprint.stages.s.start.to:unreachable	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "t"}}, "to": "end"}}}}}
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": [{"stage": "s", "when": "x"}, {"stage": "t", "when": "y"}]}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "s"}, "t": {"worker": "a", "prompt": "p", "to": "end"}}}}}
+# 5.4: automations target a worker or a stage that exists
+ok	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "worker": "a"}}
+automations/x/automation.md worker:unknown_reference	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "worker": "z"}}
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "start": {"to": "t"}, "stages": {"t": {"worker": "a", "prompt": "p", "to": "end"}}, "to": "end"}}}}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "stage": "t"}}
+automations/x/automation.md stage:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "stage": "z"}}
+automations/x/automation.md stage:unknown_reference	-	{"automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "stage": "s"}}
+# 5.4: at most one schedule has no name
+ok	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": "n"}}]}}
+automations/x/automation.md triggers[1].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}]}}
+automations/x/automation.md triggers[2].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": null}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": "n"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}]}}
+ok	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": ""}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": "n"}}]}}
+automations/x/automation.md triggers[1].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": ""}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": ""}}]}}
+automations/x/automation.md triggers[1].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": " "}}]}}
+# 5.6: deliveryIdHeader is a header name that carries no credential
+ok	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "X-Request-Id"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "X Id"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "X:Id"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "X-Id\n"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "\u00e9"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "Authorization"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "proxy-authorization"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "COOKIE"}}
+webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "Set-Cookie"}}
+# 5.7: scorers have a rubric
+ok	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}}
+scorers/x/scorer.md :required	-	{"scorers/x/scorer.md": [{"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}, ""]}
+scorers/x/scorer.md :required	-	{"scorers/x/scorer.md": [{"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}, " \n\n"]}
+# 5.7: scorers target workers or stages that exist
+scorers/x/scorer.md workers[1]:unknown_reference	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a", "z"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}}
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "scorers/x/scorer.md": {"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"]}}
+scorers/x/scorer.md stages[1]:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "scorers/x/scorer.md": {"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s", "z"]}}
+scorers/x/scorer.md stages[0]:unknown_reference	-	{"scorers/x/scorer.md": {"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"]}}
+# 5.7: scorer names are unique
+ok	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}, "scorers/y/scorer.md": {"name": "m", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}}
+scorers/y/scorer.md name:duplicate	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}, "scorers/y/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}}
+# 5.7: label values are unique, with scores on both sides of the passing score
+scorers/x/scorer.md labels[2].value:duplicate	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "a", "score": 0.7}], "passingScore": 0.5}}
+ok	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 1}}
+ok	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0.99}], "passingScore": 1.0}}
+scorers/x/scorer.md labels:range	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0}}
+scorers/x/scorer.md labels:range	-	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 0.8}, {"value": "b", "score": 0}], "passingScore": 0.9}}
+# 5.8: suites have unique names and a target that exists
+ok	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a"}, "benchmarks/c/suite.yaml": {"name": "m", "worker": "a"}}
+benchmarks/c/suite.yaml name:duplicate	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a"}, "benchmarks/c/suite.yaml": {"name": "n", "worker": "a"}}
+benchmarks/b/suite.yaml worker:unknown_reference	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "z"}}
+ok	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "benchmarks/b/suite.yaml": {"name": "n", "stage": "s"}}
+benchmarks/b/suite.yaml stage:unknown_reference	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "benchmarks/b/suite.yaml": {"name": "n", "stage": "z"}}
+benchmarks/b/suite.yaml stage:unknown_reference	-	{"benchmarks/b/suite.yaml": {"name": "n", "stage": "s"}}
+# 5.8: a suite lists exactly its task files
+ok	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "tasks": ["t"]}, "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/suite.yaml tasks[1]:unknown_reference	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "tasks": ["t", "u"]}, "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/tasks/u.yaml :unknown_file	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "tasks": ["t"]}, "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}, "benchmarks/b/tasks/u.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/tasks/t.yaml :unknown_file	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a"}, "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/suite.yaml :required	-	{"benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}, "benchmarks/b/tasks/u.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/suite.yaml tasks[0]:unknown_reference; benchmarks/c/tasks/t.yaml :unknown_file	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "tasks": ["t"]}, "benchmarks/c/suite.yaml": {"name": "m", "worker": "a"}, "benchmarks/c/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+# 5.8: configurations have unique names and name workers that exist
+ok	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "configurations": [{"name": "x", "workers": [{"worker": "a", "model": "m"}]}, {"name": "y", "workers": [{"worker": "a", "model": "m"}]}]}}
+benchmarks/b/suite.yaml configurations[1].name:duplicate	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "configurations": [{"name": "x", "workers": [{"worker": "a", "model": "m"}]}, {"name": "x", "workers": [{"worker": "a", "model": "m"}]}]}}
+benchmarks/b/suite.yaml configurations[1].workers[0].worker:unknown_reference	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "configurations": [{"name": "x", "workers": [{"worker": "a", "model": "m"}]}, {"name": "y", "workers": [{"worker": "z", "model": "m"}]}]}}
+# Imports are not supported, wherever they would come in
+imports/a.yml source:unsupported	-	{"imports/a.yml": {"source": "o/r"}}
+imports/.yml :format	-	{"imports/.yml": {"source": "o/r"}}
+workers/@a/b/worker.md :unsupported	-	{"workers/@a/b/worker.md": {"workerRole": "foreman"}}
+automations/@a/b/automation.md :unsupported	-	{"automations/@a/b/automation.md": {}}
+scorers/@a/b/scorer.md :unsupported	-	{"scorers/@a/b/scorer.md": {}}
+runners/@a/b.yaml :unsupported; routers/@a/b.yaml :unsupported	-	{"runners/@a/b.yaml": {}, "routers/@a/b.yaml": {"x": 1}}
+runners/@a/b.yaml :invalid_yaml	-	{"runners/@a/b.yaml": "a: ["}
+imports/a.yaml source:unsupported	-	{"workers/f/worker.md": null, "imports/a.yaml": {"source": "o/r"}}
+# A file that failed on its own causes no errors about other files
+workers/f/worker.md colour:unknown_field	workers/f/worker.md	{"workers/f/worker.md": {"colour": "red", "workerRole": "foreman"}}
+workers/f/worker.md colour:unknown_field	workers/f/worker.md	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/f/worker.md": {"colour": "red"}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}]}}
+workers/f/worker.md :missing_fence	-	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/f/worker.md": "no fence", "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "harness": {"model": "m"}}}
+workers/f/worker.md colour:unknown_field; factory.yaml blueprint.worker:foreman	workers/f/worker.md	{"factory.yaml": {"blueprint": {"worker": "a", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/f/worker.md": {"colour": "red"}}
+workers/b/worker.md colour:unknown_field; workers/f/worker.md workerRole:foreman	workers/b/worker.md	{"workers/a/worker.md": {"workerRole": "foreman"}, "workers/b/worker.md": {"colour": "red"}}
+runners/r.yaml colour:unknown_field	runners/r.yaml	{"runners/r.yaml": {"colour": "red"}, "workers/a/worker.md": {"runner": "r"}}
+runners/r.yaml :invalid_yaml	-	{"runners/r.yaml": "a: [", "workers/a/worker.md": {"runner": "r"}}
+factory.yaml colour:unknown_field; workers/a/worker.md runner:unknown_reference	factory.yaml	{"factory.yaml": {"colour": "red", "workerDefaults": {}}, "workers/a/worker.md": {"runner": "z", "harness": {"model": "m"}, "requiredRepos": [{"owner": "o", "name": "s"}]}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "stage": "s"}, "scorers/x/scorer.md": {"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"]}}
+factory.yaml :invalid_yaml	-	{"factory.yaml": "a: [", "workers/a/worker.md": {"harness": {"model": "m"}, "spawnableBy": ["f"]}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "harness": {"model": "m"}}, "scorers/x/scorer.md": {"name": "n", "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "stages": ["s"]}}
+factory.yaml :missing_file; scorers/x/scorer.md labels:range	-	{"factory.yaml": null, "scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0}}
+benchmarks/b/suite.yaml colour:unknown_field	benchmarks/b/suite.yaml	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "colour": "red"}, "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/suite.yaml :invalid_yaml	-	{"benchmarks/b/suite.yaml": "a: [", "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/suite.yml :unknown_file	-	{"benchmarks/b/suite.yml": {"name": "n", "worker": "a", "tasks": ["t"]}, "benchmarks/b/tasks/t.yaml": {"title": "t", "prompt": "p", "successCriteria": "s"}}
+benchmarks/b/tasks/t.yaml title:required	benchmarks/b/tasks/t.yaml	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "tasks": ["t"]}, "benchmarks/b/tasks/t.yaml": {"prompt": "p", "successCriteria": "s"}}
+benchmarks/b/tasks/t.yaml :not_a_mapping	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "tasks": ["t"]}, "benchmarks/b/tasks/t.yaml": "[]"}
+scorers/y/scorer.md colour:unknown_field	scorers/y/scorer.md	{"scorers/x/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}, "scorers/y/scorer.md": {"name": "n", "workers": ["a"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "colour": "red"}}

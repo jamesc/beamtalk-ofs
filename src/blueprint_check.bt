@@ -1,0 +1,182 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// BlueprintCheck — the rules for a blueprint that its JSON Schema cannot
+/// express (§5.3 of the spec).
+///
+/// It works on the nodes of a valid `factory.yaml`, so that each error has its
+/// field path. A scope is a mapping with `worker`, `start` and `stages`: the
+/// blueprint itself or a nested stage.
+Object subclass: BlueprintCheck
+
+  class check: ctx :: CheckContext -> List(ValidationError) =>
+    (ctx hasFactory and: [ctx factory blueprint notNil]) ifFalse: [^#()]
+    root := (ctx node: "factory.yaml") child: "blueprint"
+    nested := self scopesIn: root
+    scopes := nested addFirst: root
+    #(
+      self checkRootWorker: root in: ctx,
+      scopes flatMap: [:s | (self stagesOf: s) flatMap: [:t | self checkStage: t in: ctx]],
+      self checkNames: scopes,
+      self checkContainment: scopes root: root,
+      scopes flatMap: [:s | self checkGraph: s]
+    ) flatten
+
+  /// The nested scopes of a scope, at any depth.
+  class scopesIn: scope :: SpecNode -> List(SpecNode) =>
+    (self nestedIn: scope) flatMap: [:s | (self scopesIn: s) addFirst: s]
+
+  /// The stages of a scope that are scopes themselves.
+  class nestedIn: scope :: SpecNode -> List(SpecNode) =>
+    (self stagesOf: scope) select: [:s | s has: "stages"]
+
+  class stagesOf: scope :: SpecNode -> List(SpecNode) =>
+    (scope child: "stages") entries collect: [:entry |
+      #[_name, stage] := entry
+      stage
+    ]
+
+  /// The root scope is driven by the foreman. Nothing is said when the factory
+  /// has no foreman, which is an error of its own.
+  class checkRootWorker: root :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    n := root child: "worker"
+    unknown := ctx workerRef: n
+    unknown isEmpty ifFalse: [^unknown]
+    worker := ctx worker: n value
+    known := worker notNil and: [ctx lacksForeman not]
+    (known and: [worker role =/= #foreman])
+      ifTrue: [n fail: #foreman message: "the blueprint's own worker must be the foreman"]
+      ifFalse: [#()]
+
+  class checkStage: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    prompt := stage child: "prompt"
+    file := (prompt value isKindOf: Dictionary)
+      ifTrue: [self checkPromptFile: (prompt child: "file") in: ctx]
+      ifFalse: [#()]
+    (ctx workerRef: (stage child: "worker")) ++ file
+
+  class checkPromptFile: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    (ctx prompts at: n value) match: [
+      #outside -> n fail: #format message: "must be a relative path to a file inside the factory";
+      #missing ->
+        (ctx lacks: ((PromptFiles normalize: n value) ifNil: [""]))
+          ifTrue: [
+            n
+              fail: #unknown_reference
+              message: "the factory has no such file (symlinks are not followed)"
+          ]
+          ifFalse: [#()];
+      #unreadable -> n fail: #unreadable message: "the file cannot be read as UTF-8 text";
+      _ -> #()
+    ]
+
+  /// A stage name is used once in the whole blueprint.
+  class checkNames: scopes :: List(SpecNode) -> List(ValidationError) =>
+    seen := Set new
+    scopes flatMap: [:scope |
+      (scope child: "stages") entries flatMap: [:entry |
+        #[name, stage] := entry
+        repeated := seen includes: name
+        seen := seen add: name
+        repeated
+          ifTrue: [
+            stage
+              fail: #duplicate
+              message: "another scope of the blueprint has a stage with this name"
+          ]
+          ifFalse: [#()]
+      ]
+    ]
+
+  // --- Which worker's scope holds which ----------------------------------------
+
+  /// No worker's scope holds another scope of the same worker, directly or
+  /// through the scopes of other workers, and the root worker has no stage
+  /// inside a nested scope. A stage that breaks the second rule is left out of
+  /// the first.
+  class checkContainment: scopes :: List(SpecNode)
+      root: root :: SpecNode -> List(ValidationError) =>
+    foreman := root get: "worker"
+    inner := scopes rest flatMap: [:s | self stagesOf: s]
+    misplaced := inner select: [:s | (s get: "worker") =:= foreman]
+    pairs := scopes flatMap: [:scope |
+      isRoot := scope field =:= root field
+      (self nestedIn: scope) select: [:s | isRoot or: [(s get: "worker") =/= foreman]]
+        |> collect: [:s | #[scope get: "worker", s child: "worker"]]
+    ]
+    holds := pairs
+      inject: #{}
+      into: [:acc :pair |
+        #[outer, n] := pair
+        acc at: outer put: ((acc at: outer ifAbsent: [#()]) addFirst: n value)
+      ]
+    (misplaced flatMap: [:s |
+      s
+        fail: "worker"
+        rule: #foreman
+        message: "the blueprint's own worker cannot have a stage inside a nested scope"
+    ]
+    ) ++ (pairs flatMap: [:pair |
+        #[outer, n] := pair
+        ((self reach: #(n value) by: holds) includes: outer)
+          ifTrue: [
+            n
+              fail: #cycle
+              message: "this worker's scope would contain, or be inside, another of its own"
+          ]
+          ifFalse: [#()]
+      ]
+      )
+
+  // --- Transitions ----------------------------------------------------------------
+
+  /// Edges lead to stages of the same scope, and `end` can be reached.
+  class checkGraph: scope :: SpecNode -> List(ValidationError) =>
+    names := (scope child: "stages") value keys
+    start := (scope child: "start") child: "to"
+    wrong := (self checkStart: start names: names)
+      ++ ((self stagesOf: scope) flatMap: [:s |
+        (self targets: (s child: "to")) flatMap: [:t | self checkTarget: t names: names]
+      ]
+      )
+    wrong isEmpty ifFalse: [^wrong]
+    edges := (scope child: "stages") entries
+      inject: #{}
+      into: [:acc :entry |
+        #[name, stage] := entry
+        acc at: name put: ((self targets: (stage child: "to")) collect: [:t | t value])
+      ]
+    first := (self targets: start) collect: [:t | t value]
+    ((self reach: first by: edges) includes: "end")
+      ifTrue: [#()]
+      ifFalse: [start fail: #unreachable message: "no path from here leads to `end`"]
+
+  class checkStart: start :: SpecNode names: names :: List(String) -> List(ValidationError) =>
+    (self targets: start) flatMap: [:t |
+      t value =:= "end"
+        ifTrue: [t fail: #unknown_reference message: "`start` must lead to a stage, not to `end`"]
+        ifFalse: [self checkTarget: t names: names]
+    ]
+
+  class checkTarget: n :: SpecNode names: names :: List(String) -> List(ValidationError) =>
+    ((names includes: n value) or: [n value =:= "end"])
+      ifTrue: [#()]
+      ifFalse: [n fail: #unknown_reference message: "this scope has no stage with this name"]
+
+  /// The nodes that hold the target names of a `to` field.
+  class targets: to :: SpecNode -> List(SpecNode) =>
+    to isText ifTrue: [#(to)] ifFalse: [to items collect: [:i | i child: "stage"]]
+
+  /// Every name in `from`, and every name that `edges` lead to from there.
+  class reach: from :: List(String) by: edges :: Dictionary(String, List(String)) -> Set(String) =>
+    seen := Set new
+    pending := from
+    [pending isNotEmpty] whileTrue: [
+      name := pending first
+      pending := pending rest
+      (seen includes: name) ifFalse: [
+        seen := seen add: name
+        pending := (edges at: name ifAbsent: [#()]) ++ pending
+      ]
+    ]
+    seen

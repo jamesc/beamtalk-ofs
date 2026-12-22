@@ -1,0 +1,24 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Settings — the execution settings of a run, with everything inherited.
+///
+/// A worker or automation has either `harness`, or `model` for the runtime's
+/// default harness. A scorer never has a `harness`, and may have neither. A nil
+/// `runner` means that no level names one. `runner` is a name for
+/// `Factory runner:`.
+Value subclass: Settings
+  field: model :: String | Nil = nil
+  field: harness :: Harness | Nil = nil
+  field: runner :: String | Nil = nil
+  field: secrets :: List(String) = #()
+  field: mcpServers :: Dictionary(String, McpServerSpec) = #{}
+
+  /// The effective settings of a `SettingsSpec` at the end of its cascade.
+  class from: s :: SettingsSpec -> Settings =>
+    Settings
+      model: s model
+      harness: (s harness ifNotNil: [:h | Harness from: h])
+      runner: s runner
+      secrets: (s secrets ifNil: [#()])
+      mcpServers: (s mcpServers ifNil: [#{}])

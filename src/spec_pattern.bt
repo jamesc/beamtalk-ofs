@@ -18,6 +18,10 @@ Object subclass: SpecPattern
   class isHttpUrl: s :: String -> Boolean =>
     s matchesRegex: "^[{self ws}]*[hH][tT][tT][pP][sS]?://[^/{self ws}]"
 
+  /// An HTTP field name: a token of RFC 9110.
+  class isHeaderName: s :: String -> Boolean =>
+    s matchesRegex: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+\\z"
+
   /// A five-field cron expression or a descriptor (`@daily`, `@every 1h`).
   class isCron: s :: String -> Boolean =>
     sp := "[{self ws}]"

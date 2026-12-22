@@ -76,3 +76,8 @@ Value subclass: ScopeSpec
         StageSpec named: name from: stage
       ]
       )
+
+  /// Every stage of this scope and of the scopes nested in it.
+  allStages -> List(StageSpec) =>
+    self.stages
+      flatMap: [:s | s scope isNil ifTrue: [#(s)] ifFalse: [s scope allStages addFirst: s]]

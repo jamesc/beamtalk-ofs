@@ -1,0 +1,46 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// PromptFiles — reads the prompt files that a blueprint names.
+Object subclass: PromptFiles
+
+  /// The text of each file that `blueprint` names, by the path as written, or
+  /// why there is none: `#outside` the factory, `#missing` or `#unreadable`.
+  ///
+  /// Only files found by the loader's scan are read, so a symlink is `#missing`.
+  class read: blueprint :: ScopeSpec
+      from: tree :: FactoryTree -> Dictionary(String, String | Symbol) =>
+    blueprint allStages
+      inject: #{}
+      into: [:acc :s |
+        s promptFile match: [
+          nil -> acc;
+          written -> acc at: written put: (self readFile: written from: tree)
+        ]
+      ]
+
+  class readFile: written :: String from: tree :: FactoryTree -> String | Symbol =>
+    path := self normalize: written
+    path isNil ifTrue: [^#outside]
+    (tree files includes: path) ifFalse: [^#missing]
+    (File readAll: "{tree root}/{path}") match: [
+      Result ok: text ->
+        ((YamlFile stripBom: text) lines join: (String fromCodePoint: 10)) trimRight;
+      Result error: _ -> #unreadable
+    ]
+
+  /// A path relative to the root without `.` and `..`, or nil when it is
+  /// absolute or leads out of the root.
+  class normalize: written :: String -> String | Nil =>
+    (written startsWith: "/") ifTrue: [^nil]
+    kept := #()
+    (written splitOn: "/") do: [:part |
+      (part =:= ".." and: [kept isEmpty]) ifTrue: [^nil]
+      kept := part match: [
+        "" -> kept;
+        "." -> kept;
+        ".." -> kept rest;
+        _ -> kept addFirst: part
+      ]
+    ]
+    kept reversed join: "/"

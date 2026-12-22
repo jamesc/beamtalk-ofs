@@ -3,16 +3,19 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check the recorded verdicts of `ofs` against the spec's own JSON Schemas.
 
-test/fixtures/spec holds two tables of the errors `ofs` reports, and
-`beamtalk test` holds `ofs` to both:
+test/fixtures/spec holds three tables of the errors `ofs` reports, and
+`beamtalk test` holds `ofs` to all of them:
 
 - verdicts.tsv has every file of the sample trees.
 - rules.tsv has small files that each break one rule, so that one error cannot
   hide another that is false or missing.
+- trees.tsv has small trees that each break one rule across files.
 
 This script runs the same files through check-jsonschema. A schema must reject a
 file exactly when `ofs` has an error for it, leaving aside the :unsupported
-errors (the spec allows those features) and the errors in EXCEPTIONS.
+errors (the spec allows those features) and the errors in EXCEPTIONS. The files
+in trees.tsv must each be valid on their own, except those listed there: that
+shows that the rules in it are not ones the schemas check.
 
 Needs `check-jsonschema` on the PATH. No other dependencies.
 """
@@ -35,7 +38,7 @@ KINDS = [
     (r"runners/[^/]+\.yaml", "runner"),
     (r"webhooks/[^/]+\.yaml", "webhook"),
     (r"scorers/[^/]+/scorer\.md", "scorer"),
-    (r"imports/[^/]+\.yaml", "import"),
+    (r"imports/[^/]+\.ya?ml", "import"),
     (r"benchmarks/[^/]+/suite\.yaml", "benchmark-suite"),
     (r"benchmarks/[^/]+/tasks/[^/]+\.yaml", "benchmark-task"),
 ]
@@ -163,9 +166,44 @@ def check_rules():
     return f"{len(expected)} rule cases, {len(rejected)} rejected", problems
 
 
+def tree_files(base, changes):
+    """The files (path -> YAML) of one line of trees.tsv that a schema covers."""
+    files = {}
+    for path, content in {**base, **changes}.items():
+        kind = kind_of(f"/{path}")
+        if kind is None or content is None or isinstance(content, str):
+            continue
+        old = base.get(path)
+        if isinstance(content, list):
+            content = content[0]
+        elif old:
+            content = {**old, **content}
+        files[path] = (kind, json.dumps(content) + "\n")
+    return files
+
+
+def check_trees():
+    lines = rows("trees.tsv")
+    base = json.loads(lines[0][2])
+    by_kind, expected = {}, {}
+    for i, (errors, invalid, changes) in enumerate(lines[1:], 1):
+        listed = set() if invalid == "-" else set(invalid.split("; "))
+        for path, (kind, text) in tree_files(base, json.loads(changes)).items():
+            name = f"trees.tsv: case {i} ({errors}): {path}"
+            by_kind.setdefault(kind, {})[name] = text
+            expected[name] = path in listed
+    rejected = verdicts(by_kind)
+    problems = [
+        f"{name}: {'listed as rejected' if listed else 'not listed'}, but the schema disagrees"
+        for name, listed in expected.items()
+        if listed != (name in rejected)
+    ]
+    return f"{len(lines) - 1} trees, {len(rejected)} files rejected", problems
+
+
 def main():
     failed = False
-    for check in (check_samples, check_rules):
+    for check in (check_samples, check_rules, check_trees):
         summary, found = check()
         problems = [p for p in found if p]
         failed = failed or bool(problems)
