@@ -15,6 +15,9 @@
   `unsupported*/` is valid in the spec but rejected by `ofs` for now,
   `non-string-keys/` has mapping keys that JSON cannot express, and `broken*/`
   is invalid.
+- `docs-source/` holds unmodified copies of `README.md`, `SPEC.md` and `docs/`
+  (not the images), under the same licence. `test/verdict_suite_test.bt` checks
+  that every `yaml` and `markdown` example in them is in one of its cases.
 - `verdicts.tsv` is the expected verdict on every sample.
 - `rules.tsv` has small files, one per line, that each break one rule or sit
   just inside it, with the errors `ofs` reports. When you add a rule, add a line.

@@ -12,6 +12,15 @@ build:
 test:
     beamtalk test
 
+# Check a factory directory (give an absolute path)
+check dir:
+    beamtalk run FactoryCheck main: "{{dir}}"
+
+# The exit status of `check`: 0 for a valid factory, 1 for one with failures
+check-exit:
+    beamtalk run FactoryCheck main: test/fixtures/spec/samples/blueprint
+    beamtalk run FactoryCheck main: test/fixtures/spec/samples/broken >/dev/null; test $? -eq 1
+
 # Compare the recorded sample verdicts with the spec's own JSON Schemas
 # (needs check-jsonschema: pipx install check-jsonschema)
 cross-check:

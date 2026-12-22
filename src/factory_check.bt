@@ -1,0 +1,50 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FactoryCheck — the `check` command: loads, validates and resolves a factory
+/// directory and prints every failure.
+///
+///     beamtalk run FactoryCheck main: <directory>
+///
+/// Each failure is a line `file:path: rule`, or `file: rule` when it is the file
+/// as a whole, followed by an indented line that says what is wrong. `file` is
+/// relative to the factory root and `path` is the field within it. The exit
+/// status is 0 for a valid factory, 1 for one with failures and 2 for a wrong
+/// use of the command.
+Object subclass: FactoryCheck
+
+  /// The failures of the factory rooted at `root`, empty when it is valid.
+  class failures: root :: String -> List(LoadError | ValidationError) =>
+    (FactoryResolver load: root) match: [
+      Result ok: _ -> #();
+      Result error: errors -> errors
+    ]
+
+  /// The `file:path: rule` line of one failure.
+  class line: failure :: LoadError | ValidationError -> String =>
+    failure field isEmpty
+      ifTrue: ["{failure path}: {failure rule asString}"]
+      ifFalse: ["{failure path}:{failure field}: {failure rule asString}"]
+
+  /// What is wrong, with the line of the file where it is known.
+  class detail: failure :: LoadError | ValidationError -> String =>
+    failure match: [
+      load :: LoadError -> load line match: [
+        nil -> load message;
+        n -> "line {n}: {load message}"
+      ];
+      invalid :: ValidationError -> invalid message
+    ]
+
+  /// The command itself. Ends the program.
+  class main: args :: List(String) -> Nil =>
+    args size =:= 1 ifFalse: [
+      Console errorLine: "usage: beamtalk run FactoryCheck main: <factory directory>"
+      ^Program exit: 2
+    ]
+    failures := self failures: args first
+    failures do: [:f |
+      Console printLine: (self line: f)
+      Console printLine: "    {self detail: f}"
+    ]
+    Program exit: (failures isEmpty ifTrue: [0] ifFalse: [1])

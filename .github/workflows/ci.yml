@@ -42,6 +42,9 @@ jobs:
       - name: Test
         run: just test
 
+      - name: Exit status of the check command
+        run: just check-exit
+
       - name: Cross-check the sample verdicts with the spec's JSON Schemas
         run: |
           pipx install check-jsonschema==0.40.0

@@ -1,0 +1,7 @@
+schemaVersion: "0.2.0"
+name: f
+repositories:
+  - owner: o
+    name: r
+workerDefaults:
+  model: m
