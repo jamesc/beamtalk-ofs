@@ -18,11 +18,11 @@ their own, and `ofs` has a command for it.
 ## The `check` command
 
 ```bash
-beamtalk run FactoryCheck main: /absolute/path/to/factory
+beamtalk run OfsCheck main: /absolute/path/to/factory
 ```
 
 Run it in a checkout of `ofs`, or from anywhere with
-`beamtalk -C path/to/ofs run FactoryCheck main: ...`. Give the factory as an
+`beamtalk -C path/to/ofs run OfsCheck main: ...`. Give the factory as an
 absolute path: with `-C` a relative one is taken from the `ofs` checkout.
 
 It loads, validates and resolves the directory and prints every failure as
@@ -57,7 +57,7 @@ After installing Erlang/OTP and Beamtalk:
     repository: jamesc/beamtalk-ofs
     ref: <commit of ofs to check with>
     path: .ofs
-- run: beamtalk -C .ofs run FactoryCheck main: "$GITHUB_WORKSPACE"
+- run: beamtalk -C .ofs run OfsCheck main: "$GITHUB_WORKSPACE"
 ```
 
 The loader ignores `.ofs`, which holds no resource path of the factory.

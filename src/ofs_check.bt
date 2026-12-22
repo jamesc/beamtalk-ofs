@@ -1,17 +1,17 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// FactoryCheck — the `check` command: loads, validates and resolves a factory
+/// OfsCheck — the `check` command: loads, validates and resolves a factory
 /// directory and prints every failure.
 ///
-///     beamtalk run FactoryCheck main: <directory>
+///     beamtalk run OfsCheck main: <directory>
 ///
 /// Each failure is a line `file:path: rule`, or `file: rule` when it is the file
 /// as a whole, followed by an indented line that says what is wrong. `file` is
 /// relative to the factory root and `path` is the field within it. The exit
 /// status is 0 for a valid factory, 1 for one with failures and 2 for a wrong
 /// use of the command.
-Object subclass: FactoryCheck
+Object subclass: OfsCheck
 
   /// The failures of the factory rooted at `root`, empty when it is valid.
   class failures: root :: String -> List(LoadError | ValidationError) =>
@@ -39,7 +39,7 @@ Object subclass: FactoryCheck
   /// The command itself. Ends the program.
   class main: args :: List(String) -> Nil =>
     args size =:= 1 ifFalse: [
-      Console errorLine: "usage: beamtalk run FactoryCheck main: <factory directory>"
+      Console errorLine: "usage: beamtalk run OfsCheck main: <factory directory>"
       ^Program exit: 2
     ]
     // Nightly 4371f4a passes a Binary here, which interpolates with quotes into

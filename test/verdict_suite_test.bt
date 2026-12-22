@@ -43,8 +43,7 @@ TestCase subclass: VerdictSuiteTest
 
   write: content to: path => (File writeAll: path contents: content) unwrap
 
-  linesFor: root =>
-    (FactoryCheck failures: root) collect: [:f | FactoryCheck line: f]
+  linesFor: root => (OfsCheck failures: root) collect: [:f | OfsCheck line: f]
 
   expected: name =>
     text := (File readAll: "{self verdicts}/{name}.expected") unwrap
