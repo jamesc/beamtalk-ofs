@@ -24,7 +24,7 @@ Object subclass: FactoryResolver
     fieldErrors := FactoryValidator errorsIn: tree
     ctx := CheckContext of: tree errors: fieldErrors
     unloaded :: List(LoadError | ValidationError) := tree errors
-    errors := unloaded ++ fieldErrors ++ (CrossFileCheck check: ctx)
+    errors := ErrorCap perFile: unloaded ++ fieldErrors ++ (CrossFileCheck check: ctx)
     errors isEmpty ifTrue: [Result ok: (self build: ctx)] ifFalse: [Result error: errors]
 
   // Everything below needs a tree without errors.

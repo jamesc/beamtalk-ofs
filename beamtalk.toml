@@ -7,4 +7,6 @@ version = "0.1.0"
 description = "Open Factory Specification"
 
 [dependencies]
-yaml = "0.2.1"
+# A git revision until a yaml release has parse:options: (uniqueKeys,
+# orderedMappings, limits). Return to a registry version before ofs is published.
+yaml = { git = "https://github.com/jamesc/beamtalk-yaml", rev = "f784aeeeb4472ff3c98808277ff7d68bf2cfd633" }

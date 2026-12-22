@@ -50,7 +50,7 @@ Object subclass: BlueprintCheck
 
   class checkStage: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     prompt := stage child: "prompt"
-    file := (prompt value isKindOf: Dictionary)
+    file := (SpecNode isMapping: prompt value)
       ifTrue: [self checkPromptFile: (prompt child: "file") in: ctx]
       ifFalse: [#()]
     (ctx workerRef: (stage child: "worker")) ++ file

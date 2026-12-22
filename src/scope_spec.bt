@@ -54,7 +54,7 @@ Value subclass: ScopeSpec
     ]
 
   class checkStages: node :: SpecNode -> List(ValidationError) =>
-    none := node value =:= #{}
+    none := node isEmptyMapping
       ifTrue: [node fail: #range message: "must have at least 1 entry"]
       ifFalse: [#()]
     none ++ (node entries: [:name :n | (self checkName: name of: n) ++ (StageSpec check: n)])

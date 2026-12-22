@@ -8,9 +8,12 @@
 /// runner, suite or alias name (the factory is named "factory", an override by
 /// its path). `path` is relative to the
 /// factory root. `body` is the Markdown body, or nil for a YAML file.
+///
+/// From `FactoryLoader`, `data` is a `YamlMapping`, which reads like a
+/// Dictionary and keeps the order of the file's keys.
 Value subclass: Resource
   field: kind :: Symbol = #factory
   field: name :: String = ""
   field: path :: String = ""
-  field: data :: Dictionary = #{}
+  field: data :: Dictionary | YamlMapping = #{}
   field: body :: String | Nil = nil

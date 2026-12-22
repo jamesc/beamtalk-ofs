@@ -19,6 +19,7 @@
 /// | `#duplicate` | a list that must be unique repeats an entry |
 /// | `#exclusive` | the field cannot be used here, given the other fields |
 /// | `#unsupported` | valid in the spec, but not supported by `ofs` yet |
+/// | `#too_many_errors` | the file has more errors than are reported |
 /// | `#unknown_file` | a file under `benchmarks/` that the spec does not define, or that its suite does not list |
 ///
 /// and, for the rules across files:

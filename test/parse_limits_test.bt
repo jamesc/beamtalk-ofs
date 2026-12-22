@@ -1,0 +1,145 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// What the loader and validator do with keys that may hold a secret, with
+/// files built to be expensive, and with the order of a file's keys.
+TestCase subclass: ParseLimitsTest
+
+  duplicates: text =>
+    (YamlFile parse: text path: "f.yaml" lineOffset: 0 allowEmpty: false) match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs collect: [:e | e message]
+    ]
+
+  errors: yaml kind: kind path: path =>
+    data := (YamlFile parseOrdered: yaml path: path lineOffset: 0 allowEmpty: true) unwrap
+    FactoryValidator check: (Resource kind: kind name: "x" path: path data: data body: "")
+
+  /// The fields of the errors of a factory.yaml with one MCP server.
+  serverFields: server =>
+    (self errors: "name: n\nmcpServers:\n  s: {server}\n" kind: #factory path: "factory.yaml")
+      collect: [:e | e field]
+
+  errorsOf: result =>
+    result match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs
+    ]
+
+  testDuplicateKeyPrintsNothingAfterEquals =>
+    self
+      assert: (self duplicates: "TOKEN=abc: 1\nTOKEN=abc: 2\n")
+      equals: #("duplicate mapping key ""TOKEN""")
+
+  testDuplicateKeyPrintsNothingAfterASpace =>
+    self
+      assert: (self duplicates: "Authorization Bearer sk-1: 1\nAuthorization Bearer sk-1: 2\n")
+      equals: #("duplicate mapping key ""Authorization...""")
+
+  testLongDuplicateKeyIsShortened =>
+    key := ("k" repeat: 300)
+    message := (self duplicates: "{key}: 1\n{key}: 2\n") first
+    self assert: message size < 120
+    self assert: (message includesSubstring: "...") equals: true
+
+  testHeaderKeyIsCutAtASpace =>
+    fields := self
+      serverFields: "\{url: ""https://a.example"", headers: \{Authorization Bearer sk-1}}"
+    self assert: (fields anySatisfy: [:f | f includesSubstring: "Authorization..."])
+    self deny: (fields anySatisfy: [:f | f includesSubstring: "sk-1"])
+
+  testEnvKeyIsCutAtASpace =>
+    fields := self serverFields: "\{command: c, env: \{TOKEN sk-1}}"
+    self deny: (fields anySatisfy: [:f | f includesSubstring: "sk-1"])
+
+  testLongKeyIsShortenedInAFieldPath =>
+    key := ("k" repeat: 300)
+    errs := self errors: "name: n\n{key}: 1\n" kind: #factory path: "factory.yaml"
+    unknown := errs select: [:e | e rule =:= #unknown_field]
+    self assert: (unknown collect: [:e | e field size]) equals: #(80)
+
+  testAliasToAnAnchoredFlowCollection =>
+    d := (YamlFile parse: "a: &x [1, 2]\nb: *x\n" path: "f.yaml" lineOffset: 0 allowEmpty: false
+    ) unwrap
+    self assert: (d at: "b") equals: #(1, 2)
+
+  testGatesKeepTheOrderOfTheFile =>
+    stage := "worker: w\nprompt: p\nto: end\ngates:\n"
+    gates := #("zulu", "alpha", "mike")
+      inject: ""
+      into: [:acc :n | "{acc}  {n}: \{when: w, prompt: p, outputs: o}\n"]
+    data := (YamlFile parseOrdered: stage ++ gates path: "s.yaml" lineOffset: 0 allowEmpty: false
+    ) unwrap
+    node := SpecNode path: "s.yaml" field: "" value: data
+    self
+      assert: ((StageSpec named: "s" from: node) gates collect: [:g | g name])
+      equals: #("zulu", "alpha", "mike")
+
+  testGatesKeepTheOrderOfALoadedFile =>
+    root := "_build/ofs_tmp/gates"
+    File deleteAll: root
+    (File mkdirAll: "{root}/workers/f") unwrap
+    (File writeAll: "{root}/workers/f/worker.md" contents: "---\nworkerRole: foreman\n---\n") unwrap
+    lines := #(
+      "schemaVersion: 0.2.0", "name: n", "repositories: [\{owner: o, name: r}]",
+      "workerDefaults: \{model: m}", "blueprint:", "  worker: f", "  start: \{to: s}", "  stages:",
+      "    s:", "      worker: f", "      prompt: p", "      to: end", "      gates:",
+      "        zulu: \{when: w, prompt: p, outputs: o}",
+      "        alpha: \{when: w, prompt: p, outputs: o}"
+    )
+    (File writeAll: "{root}/factory.yaml" contents: (lines join: "\n") ++ "\n") unwrap
+    factory := (FactoryResolver load: root) unwrap
+    self
+      assert: (factory blueprint stages first gates collect: [:g | g name])
+      equals: #("zulu", "alpha")
+
+  /// `levels` of nested scopes, each using the one below twice by alias.
+  aliasBomb: levels =>
+    lines := #(
+      "name: n",
+      "blueprint:",
+      "  worker: f",
+      "  start: \{to: s{levels}}",
+      "  stages:",
+      "    s0: &s0 \{worker: f, prompt: p, to: end}"
+    )
+    (1 to: levels) do: [:i |
+      below := i - 1
+      lines := lines
+        ++ #(
+          "    s{i}: &s{i} \{worker: f, start: \{to: a}, stages: \{a: *s{below}, b: *s{below}}, to: end}"
+        )
+    ]
+    (lines join: "\n") ++ "\n"
+
+  testAliasBombAnswersQuickly =>
+    root := "_build/ofs_tmp/bomb"
+    File deleteAll: root
+    (File mkdirAll: root) unwrap
+    (File writeAll: "{root}/factory.yaml" contents: (self aliasBomb: 16)) unwrap
+    started := (Time monotonic: #millisecond)
+    result := FactoryResolver load: root
+    elapsed := (Time monotonic: #millisecond) - started
+    self assert: elapsed < 1200
+    self assert: result isError
+
+  testErrorsOfOneFileAreCapped =>
+    root := "_build/ofs_tmp/capped"
+    File deleteAll: root
+    (File mkdirAll: root) unwrap
+    text := (1 to: 500) inject: "name: n\n" into: [:acc :i | "{acc}unknown{i}: 1\n"]
+    (File writeAll: "{root}/factory.yaml" contents: text) unwrap
+    errs := self errorsOf: (FactoryResolver load: root)
+    mine := errs select: [:e | e path =:= "factory.yaml"]
+    self assert: mine size equals: 201
+    self assert: mine last rule equals: #too_many_errors
+
+  testDuplicatesOfOneFileAreCapped =>
+    root := "_build/ofs_tmp/capped_duplicates"
+    File deleteAll: root
+    (File mkdirAll: root) unwrap
+    text := (1 to: 500) inject: "name: n\n" into: [:acc :i | "{acc}name: n\n"]
+    (File writeAll: "{root}/factory.yaml" contents: text) unwrap
+    errs := self errorsOf: (FactoryLoader load: root)
+    self assert: errs size equals: 201
+    self assert: errs last rule equals: #too_many_errors

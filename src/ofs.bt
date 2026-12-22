@@ -15,21 +15,3 @@ sealed Object subclass: Ofs native: ofs_native
   /// An unreadable directory does not stop the walk. Raises only when `root`
   /// itself cannot be read.
   class scanTree: root :: String -> Dictionary => self delegate
-
-  /// Find repeated keys in YAML mappings.
-  ///
-  /// yamerl keeps the last value of a repeated key without complaint, so the
-  /// duplicate has to be found on the token stream. Returns one
-  /// `#{#key => String, #line => Integer}` per repeated occurrence (the
-  /// second and later), in document order. Text with a syntax error is
-  /// scanned up to the error.
-  class duplicateKeys: text :: String -> List => self delegate
-
-  /// The first syntax error of a YAML text as `#{#line => Integer, #message
-  /// => String}` (1-based line), or nil when the text is well formed.
-  class yamlError: text :: String -> Dictionary | Nil => self delegate
-
-  /// The error inside a failed `Yaml parse:`, from the `details` of its
-  /// `Error`, as `#{#line => Integer, #message => String}`, or nil when the
-  /// details hold no yamerl error.
-  class yamlErrorFrom: details :: Dictionary -> Dictionary | Nil => self delegate

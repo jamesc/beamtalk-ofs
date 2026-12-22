@@ -6,7 +6,7 @@
 /// `path` is relative to the factory root. `line` is 1-based, or nil where
 /// the position is not known. `kind` is one of `#symlink`, `#unreadable`,
 /// `#missing_fence`, `#invalid_yaml`, `#duplicate_key`, `#multiple_documents`,
-/// `#not_a_mapping`, `#missing_file`.
+/// `#not_a_mapping`, `#missing_file`, `#too_many_errors`.
 Value subclass: LoadError
   field: path :: String = ""
   field: line :: Integer | Nil = nil

@@ -26,7 +26,8 @@ their own.
 
 `FactoryLoader load:` walks a directory rooted at `factory.yaml` and returns a
 raw `FactoryTree` of `Resource` values (kind, name, relative path, parsed data
-and, for Markdown, the body). Nothing is validated beyond "parses".
+and, for Markdown, the body). Nothing is validated beyond "parses". `data` is a
+`YamlMapping`, which reads like a Dictionary and keeps the order of the keys.
 
 - Resources are found by path: `workers/<name>/worker.md`,
   `automations/<name>/automation.md`, `runners/<name>.yaml`,
@@ -48,16 +49,20 @@ and, for Markdown, the body). Nothing is validated beyond "parses".
   a BOM is accepted) (Symphony's loader tolerates a missing
   one; the spec does not). Comment-only frontmatter counts as empty.
 - Errors are `LoadError` values with the file, the line where known and a
-  kind. All of them are returned, not only the first.
+  kind. All of them are returned, not only the first, up to 200 for each file;
+  one `#too_many_errors` error then says there are more.
+- YAML is parsed with limits on time and memory that suit small files, so a
+  file built to be expensive (nested aliases) is an `#invalid_yaml` error.
 
 ### Duplicate mapping keys
 
-yamerl (via the `yaml` package 0.2.1) does **not** reject duplicate keys: it
-silently keeps the last value (`a: 1` then `a: 2` parses to `a => 2`), in both
-simple and detailed construction. `ofs` therefore finds them itself, in
-`native/ofs_native.erl`, by scanning yamerl's token stream per mapping. Each
-repeated key is a `#duplicate_key` error with its file line (frontmatter
-lines are file lines).
+Each repeated key is a `#duplicate_key` error with its file line (frontmatter
+lines are file lines). Keys are the same when they read as the same value, so
+`a` and `"a"` are, and `1` and `"1"` are not. The message prints a key only up
+to its first `=`, `:` or space, and at most 80 characters of it, because a slip
+in the YAML can put a secret in a key.
+
+The parsing is the [`yaml`](https://github.com/jamesc/beamtalk-yaml) package's.
 
 ## Validating the files
 
@@ -80,7 +85,9 @@ hand; `ofs` has no JSON Schema engine.
   `triggers[0].schedule.cron`), the rule broken and a message. All of them are
   returned. Messages never repeat the value, which may be a secret. The field
   path shows mapping keys, but a key is cut at its first `=` or `:` and a list
-  or mapping used as a key shows as `[<list>]` or `[<mapping>]`, because a slip
+  or mapping used as a key shows as `[<list>]` or `[<mapping>]`, in `env` and
+  `headers` a key is also cut at its first space, and no key shows more than 80
+  characters, because a slip
   such as `env: {TOKEN=abc}` puts the value in the key.
 - `harness.type` and a trigger's `provider` and `event` may be any non-empty
   string. Whether one is supported is for the runtime to say.
@@ -90,8 +97,8 @@ hand; `ofs` has no JSON Schema engine.
   valid. Any other file the loader finds there is an `#unknown_file` error.
 - Rules in the prose of the spec but not in its schemas are checked by
   `FactoryResolver`, below.
-- Stages and gates come out ordered by name. The YAML parser returns mappings as
-  maps, so their order in the file is lost.
+- A stage's gates come out in the order of the file, which is the order they run
+  in. Stages come out ordered by name.
 
 ### Rejected for now
 
@@ -136,8 +143,6 @@ return one `Factory`: typed, immutable data with no blocks in it.
 - `Factory secrets` and `Factory mcpServers` are those at the top of
   `factory.yaml`. The spec does not say that workers inherit them, so they are not
   merged into any worker's settings.
-- The order of a stage's `gates` matters in the spec but is not known yet (see
-  above). Do not rely on it.
 
 ### The settings cascade
 
@@ -199,6 +204,3 @@ Apache-2.0 -- Copyright 2026 James Casey
 
 The schemas and examples from the Open Factory Spec in `test/fixtures/spec` are
 under its MIT License; see `test/fixtures/spec/README.md`.
-
-Known yamerl bug, not handled here: an alias to an anchored flow collection
-resolves wrongly (`a: &x [1, 2]` then `b: *x` gives `b => 1`).

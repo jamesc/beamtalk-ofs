@@ -10,8 +10,18 @@
 /// leading byte-order mark is ignored.
 Object subclass: FrontmatterFile
 
-  /// Parse `content`; `path` names the file in errors.
+  /// Parse `content`; `path` names the file in errors. The data is a plain
+  /// Dictionary.
   class parse: content :: String path: path :: String -> Result(ParsedFile, List(LoadError)) =>
+    (self parseOrdered: content path: path) match: [
+      Result ok: p -> Result ok: (ParsedFile data: (SpecNode plain: p data) body: p body);
+      Result error: errs -> Result error: errs
+    ]
+
+  /// As `parse:path:`, but the data is a `YamlMapping`, which keeps the order
+  /// of the keys.
+  class parseOrdered: content :: String
+      path: path :: String -> Result(ParsedFile, List(LoadError)) =>
     lines := (YamlFile stripBom: content) lines
     (lines isEmpty or: [lines first trimRight =/= "---"]) ifTrue: [
       ^Result error: #(
@@ -36,7 +46,7 @@ Object subclass: FrontmatterFile
     nl := String fromCodePoint: 10
     yamlText := (rest take: closing - 1) join: nl
     body := ((rest drop: closing) join: nl) trimRight
-    (YamlFile parse: yamlText path: path lineOffset: 1 allowEmpty: true) match: [
+    (YamlFile parseOrdered: yamlText path: path lineOffset: 1 allowEmpty: true) match: [
       Result ok: d -> Result ok: (ParsedFile data: d body: body);
       Result error: errs -> Result error: errs
     ]

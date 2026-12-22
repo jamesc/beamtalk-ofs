@@ -100,7 +100,11 @@ Object subclass: FactoryLoader
           ]
           )
       ]
-    FactoryTree root: root resources: resources files: files errors: errors ++ missing ++ fileErrors
+    FactoryTree
+      root: root
+      resources: resources
+      files: files
+      errors: (ErrorCap loading: errors ++ missing ++ fileErrors)
 
   /// Load one file: `Result ok: #(resource)`, or `Result ok: #()` when the
   /// path is not a resource.
@@ -138,9 +142,9 @@ Object subclass: FactoryLoader
       path: path :: String
       markdown: markdown :: Boolean -> Result(ParsedFile, List(LoadError)) =>
     markdown
-      ifTrue: [FrontmatterFile parse: content path: path]
+      ifTrue: [FrontmatterFile parseOrdered: content path: path]
       ifFalse: [
-        (YamlFile parse: content path: path lineOffset: 0 allowEmpty: false) match: [
+        (YamlFile parseOrdered: content path: path lineOffset: 0 allowEmpty: false) match: [
           Result ok: d -> Result ok: (ParsedFile data: d body: nil);
           Result error: errs -> Result error: errs
         ]

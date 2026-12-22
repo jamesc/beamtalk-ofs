@@ -18,9 +18,21 @@ Value subclass: SpecNode
   class of: r :: Resource -> SpecNode =>
     SpecNode path: r path field: "" value: r data
 
+  /// True for a parsed mapping, ordered or not.
+  class isMapping: value -> Boolean =>
+    (value isKindOf: Dictionary) or: [value isKindOf: YamlMapping]
+
+  /// `value` without any order: every mapping in it as a Dictionary.
+  class plain: value -> Dynamic =>
+    value match: [
+      m :: YamlMapping -> m asDictionary;
+      l :: List -> l collect: [:each | self plain: each];
+      _ -> value
+    ]
+
   /// One error for each node whose value repeats that of an earlier one.
   class repeatsIn: nodes :: List(SpecNode) message: message :: String -> List(ValidationError) =>
-    self repeatsIn: nodes by: [:n | n value] message: message
+    self repeatsIn: nodes by: [:n | SpecNode plain: n value] message: message
 
   /// One error for each node for which `key` gives the same as for an earlier one.
   class repeatsIn: nodes :: List(SpecNode)
@@ -39,12 +51,13 @@ Value subclass: SpecNode
   /// True when the mapping has the key, even with a null value.
   has: key :: String -> Boolean => self.value includesKey: key
 
-  /// The raw value of a key; nil when it is absent or null.
+  /// The value of a key, its mappings plain Dictionaries; nil when it is absent
+  /// or null.
   get: key :: String -> Dynamic => self get: key ifAbsent: nil
 
-  /// The raw value of a key, or `default` when it is absent.
+  /// As `get:`, or `default` when the key is absent.
   get: key :: String ifAbsent: default -> Dynamic =>
-    self.value at: key ifAbsent: [default]
+    SpecNode plain: (self.value at: key ifAbsent: [default])
 
   /// The node under a key; its value is nil when the key is absent.
   child: key -> SpecNode =>
@@ -67,8 +80,7 @@ Value subclass: SpecNode
 
   /// The nodes under every key of a mapping, as `#[key, node]`, by key.
   ///
-  /// The file's own order is not known here: the parser returns a map. Keys
-  /// that are not strings come last. They are ordered by how they print,
+  /// Keys that are not strings come last. They are ordered by how they print,
   /// because keys of different types cannot be compared.
   entries -> List(Array) =>
     keys := self.value keys
@@ -76,6 +88,14 @@ Value subclass: SpecNode
     others := keys reject: [:k | k isKindOf: String]
     ordered := texts sort ++ (others sort: [:a :b | a printString <= b printString])
     ordered collect: [:k | #[k, self child: k]]
+
+  /// As `entries`, but in the order of the file.
+  entriesInFileOrder -> List(Array) =>
+    self.value keys collect: [:k | #[k, self child: k]]
+
+  /// True for a mapping with no entries.
+  isEmptyMapping -> Boolean =>
+    (SpecNode isMapping: self.value) and: [self.value isEmpty]
 
   /// The field path of `key` under this node. A key that is not a plain name
   /// is quoted, so that `a.b` is not read as two steps.
@@ -89,16 +109,25 @@ Value subclass: SpecNode
       k :: String -> self fieldForText: k;
       nil -> "{self.field}[null]";
       _ :: Dictionary -> "{self.field}[<mapping>]";
+      _ :: YamlMapping -> "{self.field}[<mapping>]";
       _ :: List -> "{self.field}[<list>]";
       k -> "{self.field}[{k printString}]"
     ]
 
   fieldForText: key :: String -> String =>
-    (key matchesRegex: "^[A-Za-z0-9_-]+\\z")
-      ifTrue: [^self.field isEmpty ifTrue: [key] ifFalse: ["{self.field}.{key}"]]
-    shown := key replaceRegex: "(?s)[=:].*" with: "..."
+    (key matchesRegex: "^[A-Za-z0-9_-]+\\z") ifTrue: [
+      short := KeyText shown: key
+      ^self.field isEmpty ifTrue: [short] ifFalse: ["{self.field}.{short}"]
+    ]
+    // A slip such as `{Authorization Bearer <token>}` leaves no `=` or `:`.
+    shown := self holdsSecrets ifTrue: [KeyText shownToSpace: key] ifFalse: [KeyText shown: key]
     quoted := (shown replaceAll: "\\" with: "\\\\") replaceAll: """" with: "\\"""
     "{self.field}[""{quoted}""]"
+
+  /// True for an `env` or `headers` mapping, whose keys may hold a secret by
+  /// mistake.
+  holdsSecrets -> Boolean =>
+    #("env", "headers") anySatisfy: [:n | self.field =:= n or: [self.field endsWith: ".{n}"]]
 
   // --- Errors ---------------------------------------------------------------
 
@@ -198,7 +227,7 @@ Value subclass: SpecNode
 
   /// A mapping whose errors are those of `block`.
   mapping: block -> List(ValidationError) =>
-    (self.value isKindOf: Dictionary)
+    (SpecNode isMapping: self.value)
       ifTrue: [block value: self]
       ifFalse: [self fail: #type message: "must be a mapping"]
 

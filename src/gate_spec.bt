@@ -13,7 +13,7 @@ Value subclass: GateSpec
 
   /// The rules for a stage's `gates`.
   class checkMap: node :: SpecNode -> List(ValidationError) =>
-    none := node value =:= #{}
+    none := node isEmptyMapping
       ifTrue: [node fail: #range message: "must have at least 1 entry"]
       ifFalse: [#()]
     none ++ (node entries: [:key :n |

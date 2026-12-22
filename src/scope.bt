@@ -5,7 +5,7 @@
 /// driven by one worker.
 ///
 /// `start` holds the entry edges, in the file's order. The order of `stages`
-/// means nothing: the YAML parser does not keep the order of a mapping.
+/// means nothing: they are ordered by name.
 Value subclass: Scope
   field: worker :: String = ""
   field: start :: List(EdgeSpec) = #()
