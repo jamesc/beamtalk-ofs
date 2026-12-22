@@ -2,78 +2,98 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// YamlFile — parses YAML text into a mapping, rejecting duplicate keys.
+///
+/// The parsing is `Yaml`'s, which bounds its time and memory, finds repeated
+/// keys and gives the line of an error.
 Object subclass: YamlFile
 
   /// Parse `text` as a single YAML mapping document.
+  ///
+  /// As `parseOrdered:path:lineOffset:allowEmpty:`, but every mapping is a
+  /// plain Dictionary, which does not keep the order of its keys.
+  class parse: source :: String
+      path: path :: String
+      lineOffset: offset :: Integer
+      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+    (self parseOrdered: source path: path lineOffset: offset allowEmpty: allowEmpty) match: [
+      Result ok: m -> Result ok: m asDictionary;
+      Result error: errs -> Result error: errs
+    ]
+
+  /// Parse `text` as a single YAML mapping document, keeping the order of the
+  /// keys of every mapping.
   ///
   /// `path` names the file in errors. `lineOffset` is the number of lines that
   /// precede `text` in the file (1 for Markdown frontmatter), so error lines
   /// are file lines. Every repeated mapping key is a `#duplicate_key` error,
   /// reported even when the text also has a syntax error. A syntax error is an
-  /// `#invalid_yaml` error with yamerl's message and line. A second document
-  /// or a non-mapping top level is an error. Text that is empty, or only
-  /// blank lines and comments, is an empty mapping when `allowEmpty` is true
-  /// and an error otherwise.
-  class parse: source :: String
+  /// `#invalid_yaml` error with the parser's message and line. A second
+  /// document or a non-mapping top level is an error. Text with no document,
+  /// such as one of only comments, is an empty mapping when `allowEmpty` is
+  /// true and an error otherwise.
+  class parseOrdered: source :: String
       path: path :: String
       lineOffset: offset :: Integer
-      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
-    // yamerl can loop on unfinished input without a final newline.
-    // Adding a second one would change a block scalar that keeps them (`|+`).
+      allowEmpty: allowEmpty :: Boolean -> Result(YamlMapping, List(LoadError)) =>
+    // The final newline is part of a block scalar that keeps them (`|+`).
     text := self endLine: (self stripBom: source)
-    (self isBlank: text) ifTrue: [^self empty: path allowEmpty: allowEmpty]
-    dupes := (Ofs duplicateKeys: text) collect: [:d |
-      #{#key => key, #line => line} := d
+    (Yaml parseAll: text options: (self optionsFor: text)) match: [
+      Result ok: docs -> self single: docs path: path allowEmpty: allowEmpty;
+      Result error: e -> Result error: (self errorsFrom: e path: path offset: offset)
+    ]
+
+  /// Factory files are small, so the limits are far below `Yaml`'s own: nested
+  /// aliases would otherwise expand to millions of values, each of which is
+  /// then checked. The heap limit grows with the text from 32 MB to 128 MB, and
+  /// the time limit from 0.8 s.
+  class optionsFor: text :: String -> Dictionary =>
+    words := ((text size * 128) max: 4000000) min: 16000000
+    #{
+      #uniqueKeys => true,
+      #orderedMappings => true,
+      #maxHeapWords => words,
+      #timeout => 800 + (text size div: 100)
+    }
+
+  /// The errors of one failed parse: its duplicate keys, then what stopped it.
+  class errorsFrom: e :: Error path: path :: String offset: offset :: Integer -> List(LoadError) =>
+    found :: List(Dictionary) := e details at: #duplicates ifAbsent: [#()]
+    duplicates := found collect: [:d |
       LoadError
         path: path
-        line: line + offset
+        line: (d at: #line) + offset
         kind: #duplicate_key
-        message: "duplicate mapping key ""{key}"""
+        message: "duplicate mapping key ""{KeyText shownToSpace: (d at: #key)}"""
     ]
-    (Ofs yamlError: text) match: [
-      nil ->
-        self parseDocuments: text path: path offset: offset dupes: dupes allowEmpty: allowEmpty;
-      problem -> Result error: dupes ++ #(self invalid: problem path: path offset: offset)
-    ]
-
-  class invalid: problem :: Dictionary
-      path: path :: String
-      offset: offset :: Integer -> LoadError =>
-    #{#line => line :: Integer, #message => message :: String} := problem
-    LoadError path: path line: line + offset kind: #invalid_yaml message: message
-
-  class empty: path :: String
-      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
-    allowEmpty
-      ifTrue: [Result ok: #{}]
-      ifFalse: [
-        Result error: #(
-          LoadError path: path line: nil kind: #not_a_mapping message: "file is empty"
-        )
-      ]
-
-  class parseDocuments: text :: String
-      path: path :: String
-      offset: offset :: Integer
-      dupes: dupes :: List(LoadError)
-      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
-    (Yaml parseAll: text) match: [
-      Result ok: docs ->
-        dupes isEmpty
-          ifTrue: [self single: docs path: path allowEmpty: allowEmpty]
-          ifFalse: [Result error: dupes];
-      Result error: e -> Result error: dupes ++ #(self failed: e path: path offset: offset)
+    e kind match: [
+      #duplicate_key -> duplicates;
+      #timeout -> duplicates ++ #(self tooComplex: path);
+      #memory_limit -> duplicates ++ #(self tooComplex: path);
+      _ -> duplicates ++ #(self invalid: e path: path offset: offset)
     ]
 
-  class failed: e :: Error path: path :: String offset: offset :: Integer -> LoadError =>
-    (Ofs yamlErrorFrom: e details) match: [
-      nil -> LoadError path: path line: nil kind: #invalid_yaml message: "invalid YAML";
-      problem -> self invalid: problem path: path offset: offset
-    ]
+  class tooComplex: path :: String -> LoadError =>
+    LoadError
+      path: path
+      line: nil
+      kind: #invalid_yaml
+      message: "YAML parser did not finish (input is malformed or too complex)"
+
+  class invalid: e :: Error path: path :: String offset: offset :: Integer -> LoadError =>
+    details := e details
+    line :: Integer | Nil := details at: #line ifAbsent: [nil]
+    message :: String := details
+      at: #message
+      ifAbsent: ["unsupported YAML construct: {details at: #feature ifAbsent: ["unknown"]}"]
+    LoadError
+      path: path
+      line: (line ifNotNil: [:n | n + offset])
+      kind: #invalid_yaml
+      message: message
 
   class single: docs :: List
       path: path :: String
-      allowEmpty: allowEmpty :: Boolean -> Result(Dictionary, List(LoadError)) =>
+      allowEmpty: allowEmpty :: Boolean -> Result(YamlMapping, List(LoadError)) =>
     docs isEmpty ifTrue: [^self empty: path allowEmpty: allowEmpty]
     docs size > 1 ifTrue: [
       ^Result error: #(
@@ -85,16 +105,22 @@ Object subclass: YamlFile
       )
     ]
     docs first match: [
-      d :: Dictionary -> Result ok: d;
+      m :: YamlMapping -> Result ok: m;
       _ ->
         Result error: #(
           LoadError path: path line: nil kind: #not_a_mapping message: "top level must be a mapping"
         )
     ]
 
-  /// True when `text` has no content: only blank lines and `#` comments.
-  class isBlank: text :: String -> Boolean =>
-    (text lines select: [:l | l trim isEmpty not and: [(l trim startsWith: "#") not]]) isEmpty
+  class empty: path :: String
+      allowEmpty: allowEmpty :: Boolean -> Result(YamlMapping, List(LoadError)) =>
+    allowEmpty
+      ifTrue: [Result ok: YamlMapping new]
+      ifFalse: [
+        Result error: #(
+          LoadError path: path line: nil kind: #not_a_mapping message: "file is empty"
+        )
+      ]
 
   /// `text` with a final newline.
   class endLine: text :: String -> String =>

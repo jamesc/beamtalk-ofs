@@ -34,7 +34,7 @@ Object subclass: FactoryValidator
             message: "factory.yaml is missing"
         )
       ]
-    missing ++ (tree resources flatMap: [:r | self check: r])
+    ErrorCap validating: missing ++ (tree resources flatMap: [:r | self check: r])
 
   /// Every broken rule in one file.
   class check: r :: Resource -> List(ValidationError) =>

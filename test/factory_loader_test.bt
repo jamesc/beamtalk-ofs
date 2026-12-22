@@ -144,9 +144,9 @@ TestCase subclass: FactoryLoaderTest
     self assert: (errs collect: [:e | e path]) equals: #("factory.yaml", "workers/w/worker.md")
 
   testSymlinkedRootIsReported =>
-    root := "_build/ofs_tmp/linkroot"
-    File deleteAll: "_build/ofs_tmp"
-    File mkdirAll: "_build/ofs_tmp"
+    root := "_build/ofs_linkroot/linkroot"
+    File deleteAll: "_build/ofs_linkroot"
+    File mkdirAll: "_build/ofs_linkroot"
     Erlang os cmd: "ln -s ../../test/fixtures/valid {root}"
     errs := (FactoryLoader load: root) match: [
       Result ok: _ -> #();

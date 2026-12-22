@@ -5,5 +5,5 @@
 ///
 /// `body` is the Markdown after the closing fence, or nil for a YAML file.
 Value subclass: ParsedFile
-  field: data :: Dictionary = #{}
+  field: data :: Dictionary | YamlMapping = #{}
   field: body :: String | Nil = nil

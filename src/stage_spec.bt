@@ -5,8 +5,7 @@
 ///
 /// A leaf has `prompt` (its text) or `promptFile` (a path from the factory
 /// root); a nested scope has `scope`. Exactly one of the three is set. `gates`
-/// is ordered by name, not by position in the file, which the YAML parser does
-/// not keep.
+/// is in the order of the file, which is the order they run in.
 Value subclass: StageSpec
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -65,14 +64,17 @@ Value subclass: StageSpec
   class checkPrompt: node :: SpecNode -> List(ValidationError) =>
     node value match: [
       _ :: String -> node nonBlank;
-      _ :: Dictionary ->
-        #(
-          node allow: #("file"),
-          node require: #("file"),
-          node at: "file" check: [:v | v nonBlank]
-        ) flatten;
+      _ :: Dictionary -> self checkPromptFile: node;
+      _ :: YamlMapping -> self checkPromptFile: node;
       _ -> node fail: #type message: "must be text or a mapping with `file`"
     ]
+
+  class checkPromptFile: node :: SpecNode -> List(ValidationError) =>
+    #(
+      node allow: #("file"),
+      node require: #("file"),
+      node at: "file" check: [:v | v nonBlank]
+    ) flatten
 
   class named: name :: String from: n :: SpecNode -> StageSpec =>
     prompt := n child: "prompt"
@@ -84,16 +86,14 @@ Value subclass: StageSpec
       #inputs => n get: "inputs",
       #outputs => n get: "outputs",
       #prompt => prompt isText ifTrue: [prompt value] ifFalse: [nil],
-      #promptFile => (prompt value isKindOf: Dictionary)
-        ifTrue: [prompt get: "file"]
-        ifFalse: [nil],
+      #promptFile => (SpecNode isMapping: prompt value) ifTrue: [prompt get: "file"] ifFalse: [nil],
       #scope => (n has: "stages") ifTrue: [ScopeSpec from: n] ifFalse: [nil],
       #gates => (n build: "gates" with: [:g | self gatesFrom: g]) ifNil: [#()],
       #to => EdgeSpec listFrom: (n child: "to")
     }
 
   class gatesFrom: n :: SpecNode -> List(GateSpec) =>
-    n entries collect: [:entry |
+    n entriesInFileOrder collect: [:entry |
       #[name, gate] := entry
       GateSpec named: name from: gate
     ]

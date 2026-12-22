@@ -19,6 +19,7 @@ Value subclass: RepoPinSpec
           matching: [:s | SpecPattern isRepoPin: s]
           form: "<host>:<owner>/<repo>@<commit-sha>, with a 40-digit SHA";
       _ :: Dictionary -> self checkMapping: node;
+      _ :: YamlMapping -> self checkMapping: node;
       _ -> node fail: #type message: "must be a string or a mapping"
     ]
 

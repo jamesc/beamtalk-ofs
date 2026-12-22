@@ -36,7 +36,7 @@ Value subclass: RunnerSpec
   class checkOwnPlatform: n :: SpecNode -> List(ValidationError) =>
     (n has: "platform") ifFalse: [^n require: #("platform")]
     p := n child: "platform"
-    (p value isKindOf: Dictionary) ifFalse: [^#()]
+    (SpecNode isMapping: p value) ifFalse: [^#()]
     (p get: "os" ifAbsent: "linux") match: [
       "linux" ->
         (p require: #("linux")) ++ (p forbid: #("mac") because: "not allowed for a Linux runner");

@@ -1,0 +1,50 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ErrorCap — stops one file from filling the error list.
+Object subclass: ErrorCap
+
+  /// How many errors of one file are kept.
+  class limit -> Integer => 200
+
+  /// `errors` with at most `limit` for each path, in order. Where there are
+  /// more, one error of rule `#too_many_errors` follows the last one kept.
+  class perFile: errors :: List(LoadError | ValidationError) -> List(LoadError | ValidationError) =>
+    self
+      cap: errors
+      more: [:e |
+        e match: [
+          x :: LoadError -> self moreLoadErrors: x;
+          x :: ValidationError ->
+            ValidationError path: x path field: "" rule: #too_many_errors message: self message
+        ]
+      ]
+
+  /// As `perFile:`, for errors from validating alone.
+  class validating: errors :: List(ValidationError) -> List(ValidationError) =>
+    self
+      cap: errors
+      more: [:e |
+        ValidationError path: e path field: "" rule: #too_many_errors message: self message
+      ]
+
+  /// As `perFile:`, for errors from loading alone.
+  class loading: errors :: List(LoadError) -> List(LoadError) =>
+    self cap: errors more: [:e | self moreLoadErrors: e]
+
+  class cap: errors :: List(E) more: more :: Block(E, E) -> List(E) =>
+    counts := #{}
+    kept := #()
+    errors do: [:e |
+      n := (counts at: e path ifAbsent: [0]) + 1
+      counts := counts at: e path put: n
+      n <= self limit ifTrue: [kept := kept addFirst: e]
+      n =:= (self limit + 1) ifTrue: [kept := kept addFirst: (more value: e)]
+    ]
+    kept reversed
+
+  class moreLoadErrors: e :: LoadError -> LoadError =>
+    LoadError path: e path line: nil kind: #too_many_errors message: self message
+
+  class message -> String =>
+    "more than {self limit} errors in this file; the rest are not shown"

@@ -1,0 +1,20 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// KeyText — a mapping key as an error may print it.
+///
+/// A slip in the YAML can turn a value, perhaps a secret, into part of a key
+/// (`TOKEN=abc` written where `TOKEN: abc` was meant), so only the start of
+/// such a key is printed. A cut key ends in `...`.
+Object subclass: KeyText
+
+  /// `key` up to its first `=` or `:`, and no longer than 80 characters.
+  class shown: key :: String -> String =>
+    self shorten: (key replaceRegex: "(?s)[=:].*" with: "...")
+
+  /// As `shown:`, but also cut at the first white space.
+  class shownToSpace: key :: String -> String =>
+    self shorten: (key replaceRegex: "(?s)[=:\\s].*" with: "...")
+
+  class shorten: text :: String -> String =>
+    text size > 80 ifTrue: ["{text take: 77}..."] ifFalse: [text]
