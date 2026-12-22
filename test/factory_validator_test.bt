@@ -123,7 +123,7 @@ TestCase subclass: FactoryValidatorTest
     yaml := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{}\nblueprint:\n  worker: f\n  start: \{to: a}\n  stages:\n    a:\n      worker: w\n      start: \{to: b}\n      stages: \{b: \{worker: w, prompt: p, to: end}}\n      to: end\n"
     data := (YamlFile parse: yaml path: "factory.yaml" lineOffset: 0 allowEmpty: false) unwrap
     r := Resource kind: #factory name: "factory" path: "factory.yaml" data: data body: nil
-    d := (FactoryValidator validate: (FactoryTree root: "." resources: #(r))) unwrap
+    d := (FactoryValidator validate: (FactoryTree new: #{#root => ".", #resources => #(r)})) unwrap
     a := d factory blueprint stages first
     self assert: a prompt equals: nil
     self assert: a scope worker equals: "w"
@@ -204,7 +204,7 @@ TestCase subclass: FactoryValidatorTest
       equals: #("mcpServers.s.env[""API_TOKEN...""]")
 
   testMissingFactoryFile =>
-    errs := (FactoryValidator validate: (FactoryTree root: "." resources: #())) match: [
+    errs := (FactoryValidator validate: (FactoryTree new: #{#root => "."})) match: [
       Result ok: _ -> #();
       Result error: e -> e
     ]

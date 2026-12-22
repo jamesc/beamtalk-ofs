@@ -676,3 +676,25 @@ factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "reposit
 factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "http:// x"}}}
 factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "//h"}}}
 factory	mcpServers.a.url:format	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "mcpServers": {"a": {"url": "xhttp://h"}}}
+factory	workerDefaults.model:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"model": "router:acme/fast"}}
+factory	scorerDefaults.model:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"model": "router:acme/fast"}}
+worker	model:unsupported	{"model": "router:acme/fast"}
+automation	model:unsupported	{"triggers": [{"provider": "linear", "event": "e"}], "model": "router:acme/fast"}
+scorer	model:unsupported	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "model": "router:acme/fast"}
+benchmark-suite	correctnessScorer.model:unsupported	{"name": "n", "worker": "w", "correctnessScorer": {"model": "router:acme/fast"}}
+benchmark-suite	configurations[0].workers[0].model:unsupported	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": "router:acme/fast"}]}]}
+worker	ok	{"model": "acme/fast"}
+worker	ok	{"harness": {"model": "router:acme/fast"}}
+factory	workerDefaults.runner:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {"runner": "acme/linux"}}
+factory	scorerDefaults.runner:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "scorerDefaults": {"runner": "acme/linux"}}
+factory	blueprint.worker:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "acme/f", "start": {"to": "a"}, "stages": {"a": {"worker": "w", "prompt": "p", "to": "end"}}}}
+factory	blueprint.stages.a.worker:unsupported	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "blueprint": {"worker": "f", "start": {"to": "a"}, "stages": {"a": {"worker": "acme/w", "prompt": "p", "to": "end"}}}}
+worker	runner:unsupported	{"runner": "acme/linux"}
+worker	spawnableBy[0]:unsupported	{"spawnableBy": ["acme/f"]}
+automation	worker:unsupported	{"triggers": [{"provider": "linear", "event": "e"}], "worker": "acme/w"}
+automation	runner:unsupported	{"triggers": [{"provider": "linear", "event": "e"}], "runner": "acme/linux"}
+scorer	workers[0]:unsupported	{"name": "n", "workers": ["acme/w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
+scorer	runner:unsupported	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "runner": "acme/linux"}
+benchmark-suite	worker:unsupported	{"name": "n", "worker": "acme/w"}
+benchmark-suite	correctnessScorer.runner:unsupported	{"name": "n", "worker": "w", "correctnessScorer": {"runner": "acme/linux"}}
+benchmark-suite	configurations[0].workers[0].worker:unsupported	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "acme/w", "model": "m"}]}]}

@@ -1,0 +1,25 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Stage — one stage of a blueprint scope: a leaf with a `prompt`, or a nested
+/// `scope`. The other one is nil.
+///
+/// `run` is `#inline` when the stage's worker is the worker of its scope, so
+/// that it runs in that worker's session, and `#child` when it is another
+/// worker, which gets a child run. `prompt` is the text, read from the file when
+/// the blueprint names one.
+///
+/// The spec gives `gates` an order, but the YAML parser does not keep the order
+/// of a mapping, so do not rely on the order here. `to` is in the file's order.
+Value subclass: Stage
+  field: name :: String = ""
+  field: displayName :: String | Nil = nil
+  field: description :: String | Nil = nil
+  field: worker :: String = ""
+  field: run :: #inline | #child = #child
+  field: inputs :: String | Nil = nil
+  field: outputs :: String | Nil = nil
+  field: prompt :: String | Nil = nil
+  field: scope :: Scope | Nil = nil
+  field: gates :: List(GateSpec) = #()
+  field: to :: List(EdgeSpec) = #()

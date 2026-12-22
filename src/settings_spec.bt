@@ -7,6 +7,20 @@
 /// A nil field was not set at this level, or was null, and is inherited. An
 /// empty `secrets` or `mcpServers` was set, and replaces the inherited one.
 /// At most one of `model` and `harness` is set. A scorer has no harness.
+///
+/// `over:` applies one step of the cascade. What each field does there:
+///
+/// | Field | Omitted | `null` | Set |
+/// |---|---|---|---|
+/// | `model` | inherits | inherits | replaces the inherited `model` or `harness` |
+/// | `harness` | inherits | not allowed | replaces an inherited `model`; merges with an inherited `harness` by field |
+/// | `harness.type` | inherits | inherits | replaces; a different type drops the rest of the inherited harness |
+/// | `harness.model` | inherits | inherits | replaces; `""` means the harness's own default |
+/// | `harness.reasoningLevel` | inherits | clears | replaces; `""` clears |
+/// | `harness.auth` | inherits | clears | replaces |
+/// | `runner` | inherits | inherits | replaces |
+/// | `secrets` | inherits | not allowed | replaces; `[]` clears |
+/// | `mcpServers` | inherits | not allowed | replaces; `{}` clears |
 Value subclass: SettingsSpec
   field: model :: String | Nil = nil
   field: harness :: HarnessSpec | Nil = nil
@@ -20,7 +34,7 @@ Value subclass: SettingsSpec
       #(
         n allow: #("model", "harness", "runner", "secrets", "mcpServers", "hooks"),
         n atMostOne: #("model", "harness"),
-        n at: "model" check: [:v | v nonBlank],
+        n at: "model" check: [:v | v modelRef],
         n at: "harness" check: [:v | HarnessSpec checkDefault: v],
         n at: "hooks" check: [:v | v noHooks],
         self checkShared: n
@@ -31,7 +45,7 @@ Value subclass: SettingsSpec
     node mapping: [:n |
       #(
         n allow: #("model", "runner", "secrets", "mcpServers"),
-        n at: "model" check: [:v | v nonBlank],
+        n at: "model" check: [:v | v modelRef],
         self checkShared: n
       ) flatten
     ]
@@ -40,7 +54,7 @@ Value subclass: SettingsSpec
   class checkOverrides: n :: SpecNode -> List(ValidationError) =>
     #(
       n atMostOne: #("model", "harness"),
-      n at: "model" check: [:v | v nullableNonBlank],
+      n at: "model" check: [:v | v nullableModelRef],
       n at: "harness" check: [:v | HarnessSpec checkOverride: v],
       self checkShared: n
     ) flatten
@@ -60,3 +74,16 @@ Value subclass: SettingsSpec
       runner: (n get: "runner")
       secrets: (n get: "secrets")
       mcpServers: (McpServerSpec mapFrom: n)
+
+  /// These settings with what they leave out taken from `parent`.
+  over: parent :: SettingsSpec -> SettingsSpec =>
+    selects := self.model notNil or: [self.harness notNil]
+    SettingsSpec
+      model: (selects ifTrue: [self.model] ifFalse: [parent model])
+      harness: (selects
+        ifTrue: [self.harness isNil ifTrue: [nil] ifFalse: [self.harness over: parent harness]]
+        ifFalse: [parent harness]
+      )
+      runner: (self.runner ifNil: [parent runner])
+      secrets: (self.secrets ifNil: [parent secrets])
+      mcpServers: (self.mcpServers ifNil: [parent mcpServers])

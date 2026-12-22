@@ -18,6 +18,15 @@ Value subclass: SpecNode
   class of: r :: Resource -> SpecNode =>
     SpecNode path: r path field: "" value: r data
 
+  /// One error for each node whose value repeats that of an earlier one.
+  class repeatsIn: nodes :: List(SpecNode) message: message :: String -> List(ValidationError) =>
+    seen := Set new
+    nodes flatMap: [:n |
+      repeated := seen includes: n value
+      seen := seen add: n value
+      repeated ifTrue: [n fail: #duplicate message: message] ifFalse: [#()]
+    ]
+
   // --- Navigation -----------------------------------------------------------
 
   /// True when the mapping has the key, even with a null value.
@@ -221,21 +230,44 @@ Value subclass: SpecNode
 
   repeats -> List(ValidationError) =>
     (self.value isKindOf: List) ifFalse: [^#()]
-    seen := Set new
-    repeated := #()
-    self items do: [:n |
-      (seen includes: n value) ifTrue: [repeated := repeated addFirst: n]
-      seen := seen add: n value
-    ]
-    repeated reversed flatMap: [:n | n fail: #duplicate message: "repeats an earlier entry"]
+    SpecNode repeatsIn: self items message: "repeats an earlier entry"
 
   // --- Rules the resources share -----------------------------------------------
 
   /// A reference to a worker. Warp's hosted workers do not exist here.
-  workerRef -> List(ValidationError) => self nonBlank ++ self notWarp
+  workerRef -> List(ValidationError) => self nonBlank ++ self localName
 
   /// A reference to a runner; null inherits.
-  runnerRef -> List(ValidationError) => self nullableNonBlank ++ self notWarp
+  runnerRef -> List(ValidationError) => self nullableNonBlank ++ self localName
+
+  /// The name of a file in this factory. A name with a `/` belongs to an import
+  /// (`<alias>/<name>`) or to Warp.
+  localName -> List(ValidationError) =>
+    warp := self notWarp
+    warp isEmpty ifFalse: [^warp]
+    (self isText and: [self.value includesSubstring: "/"])
+      ifTrue: [
+        self
+          fail: #unsupported
+          message: "shared components (`<alias>/<name>`) are not supported yet"
+      ]
+      ifFalse: [#()]
+
+  /// A `model` field. Model routers only come from imports.
+  modelRef -> List(ValidationError) => self nonBlank ++ self notRouter
+
+  /// A `model` field where null inherits.
+  nullableModelRef -> List(ValidationError) =>
+    self nullableNonBlank ++ self notRouter
+
+  notRouter -> List(ValidationError) =>
+    (self isText and: [self.value startsWith: "router:"])
+      ifTrue: [
+        self
+          fail: #unsupported
+          message: "model routers (`router:<alias>/<name>`) come from imports, which are not supported yet"
+      ]
+      ifFalse: [#()]
 
   notWarp -> List(ValidationError) =>
     (self isText and: [self.value startsWith: "warp/"])

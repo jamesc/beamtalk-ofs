@@ -76,3 +76,11 @@ Value subclass: FactorySpec
         ifNil: [SettingsSpec new],
       #blueprint => n build: "blueprint" with: [:b | ScopeSpec from: b]
     }
+
+  /// `repositories` with the code forge filled in where the factory has only
+  /// one, which is the one they inherit.
+  attachedRepositories -> List(RepositorySpec) =>
+    self.codeForges size =:= 1 ifFalse: [^self.repositories]
+    self.repositories collect: [:r |
+      r codeForge isNil ifTrue: [r withCodeForge: self.codeForges first] ifFalse: [r]
+    ]

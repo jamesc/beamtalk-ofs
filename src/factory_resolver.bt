@@ -1,0 +1,150 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// FactoryResolver — turns a factory tree into one resolved `Factory`.
+///
+/// It checks each file (`FactoryValidator`), then the rules across files
+/// (`CrossFileCheck`), and then applies the settings cascade described in
+/// `SettingsSpec`: `workerDefaults`, worker, automation; and `scorerDefaults`,
+/// scorer.
+Object subclass: FactoryResolver
+
+  /// Load, check and resolve the factory rooted at `root`.
+  ///
+  /// Returns `Result ok: factory`, or `Result error: errors` with every problem
+  /// in the tree: a `LoadError` for a file that does not parse and a
+  /// `ValidationError` for a broken rule. Both have `path`, `field`, `rule` and
+  /// `describe`. A file that fails on its own does not hide the errors of the
+  /// others, nor cause errors about them.
+  class load: root :: String -> Result(Factory, List(LoadError | ValidationError)) =>
+    self resolve: (FactoryLoader read: root)
+
+  /// Check and resolve a loaded tree. As `load:`, but for a tree already read.
+  class resolve: tree :: FactoryTree -> Result(Factory, List(LoadError | ValidationError)) =>
+    fieldErrors := FactoryValidator errorsIn: tree
+    ctx := CheckContext of: tree errors: fieldErrors
+    unloaded :: List(LoadError | ValidationError) := tree errors
+    errors := unloaded ++ fieldErrors ++ (CrossFileCheck check: ctx)
+    errors isEmpty ifTrue: [Result ok: (self build: ctx)] ifFalse: [Result error: errors]
+
+  // Everything below needs a tree without errors.
+  class build: ctx :: CheckContext -> Factory =>
+    d := ctx definition
+    f := d factory
+    Factory new: #{
+      #root => d root,
+      #name => f name,
+      #description => f description,
+      #codeForges => f codeForges,
+      #repositories => f attachedRepositories,
+      #secrets => f secrets,
+      #mcpServers => f mcpServers,
+      #integrations => f integrations,
+      #cloudProviders => f cloudProviders,
+      #foreman => ctx foremen first name,
+      #blueprint => f blueprint ifNotNil: [:b | self scope: b in: ctx],
+      #workers => d workers collect: [:w | self worker: w in: ctx],
+      #automations => d automations collect: [:a | self automation: a in: ctx],
+      #runners => d runners,
+      #webhooks => d webhooks,
+      #scorers => d scorers collect: [:s | self scorer: s in: ctx],
+      #suites => d suites,
+      #tasks => d tasks
+    }
+
+  class worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>
+    Worker new: #{
+      #path => w path,
+      #name => w name,
+      #description => w description,
+      #role => w role,
+      #spawnableBy => self spawners: w in: ctx,
+      #settings => Settings from: (ctx settingsOf: w),
+      #requiredRepos => self repositories: w requiredRepos in: ctx,
+      #prompt => w prompt
+    }
+
+  /// The workers that may spawn `w`: those of the scopes that hand it a stage,
+  /// or without a blueprint its `spawnableBy`, by default the foreman.
+  class spawners: w :: WorkerSpec in: ctx :: CheckContext -> List(String) =>
+    foreman := ctx foremen first name
+    ctx factory blueprint match: [
+      nil -> w spawnableBy ifNil: [w name =:= foreman ifTrue: [#()] ifFalse: [#(foreman)]];
+      b -> (self dispatchers: w name in: b) unique sort
+    ]
+
+  class dispatchers: name :: String in: scope :: ScopeSpec -> List(String) =>
+    own := (scope worker =/= name and: [scope stages anySatisfy: [:s | s worker =:= name]])
+      ifTrue: [#(scope worker)]
+      ifFalse: [#()]
+    own ++ (scope stages flatMap: [:s |
+        s scope match: [
+          nil -> #();
+          inner -> self dispatchers: name in: inner
+        ]
+      ]
+      )
+
+  class automation: a :: AutomationSpec in: ctx :: CheckContext -> Automation =>
+    w :: WorkerSpec := ctx targetOf: a
+    Automation new: #{
+      #path => a path,
+      #name => a name,
+      #displayName => a displayName,
+      #enabled => a enabled,
+      #worker => w name,
+      #stage => a stage,
+      #settings => Settings from: (a settings over: (ctx settingsOf: w)),
+      #requiredRepos => (self repositories: w requiredRepos ++ a requiredRepos in: ctx),
+      #triggers => a triggers,
+      #prompt => a prompt
+    }
+
+  class scorer: s :: ScorerSpec in: ctx :: CheckContext -> Scorer =>
+    Scorer new: #{
+      #path => s path,
+      #slug => s slug,
+      #name => s name,
+      #description => s description,
+      #workers => s workers,
+      #stages => s stages,
+      #labels => s labels,
+      #passingScore => s passingScore,
+      #samplingRate => s samplingRate,
+      #settings => Settings from: (s settings over: ctx factory scorerDefaults),
+      #rubric => s rubric
+    }
+
+  /// References with the code forge of the repository they mean, each once.
+  class repositories: refs :: List(RepositorySpec)
+      in: ctx :: CheckContext -> List(RepositorySpec) =>
+    (refs collect: [:ref |
+      ref codeForge isNil
+        ifTrue: [ref withCodeForge: (ctx repositoriesFor: ref) first codeForge]
+        ifFalse: [ref]
+    ]
+    ) unique
+
+  class scope: s :: ScopeSpec in: ctx :: CheckContext -> Scope =>
+    Scope
+      worker: s worker
+      start: s start
+      stages: (s stages collect: [:stage | self stage: stage of: s in: ctx])
+
+  class stage: s :: StageSpec of: scope :: ScopeSpec in: ctx :: CheckContext -> Stage =>
+    Stage new: #{
+      #name => s name,
+      #displayName => s displayName,
+      #description => s description,
+      #worker => s worker,
+      #run => s worker =:= scope worker ifTrue: [#inline] ifFalse: [#child],
+      #inputs => s inputs,
+      #outputs => s outputs,
+      #prompt => s promptFile match: [
+        nil -> s prompt;
+        file -> ctx prompts at: file
+      ],
+      #scope => s scope ifNotNil: [:inner | self scope: inner in: ctx],
+      #gates => s gates,
+      #to => s to
+    }

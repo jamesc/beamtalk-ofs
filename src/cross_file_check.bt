@@ -1,0 +1,191 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// CrossFileCheck — the rules of §4 and §5 of the spec that its JSON Schemas
+/// cannot express: references between files, names that must be unique, and
+/// settings that must come from some level of the cascade.
+///
+/// Files that already failed on their own are left out, and nothing is said
+/// that a failed file may explain. See `CheckContext`.
+Object subclass: CrossFileCheck
+
+  /// Every broken rule across the files of a tree.
+  class check: ctx :: CheckContext -> List(ValidationError) =>
+    d := ctx definition
+    #(
+      self checkFactory: ctx,
+      BlueprintCheck check: ctx,
+      self checkForeman: ctx,
+      d workers flatMap: [:w | self checkWorker: w in: ctx],
+      d automations flatMap: [:a | self checkAutomation: a in: ctx],
+      d webhooks flatMap: [:w | self checkWebhook: (ctx node: w path)],
+      d scorers flatMap: [:s | self checkScorer: s in: ctx],
+      self checkScorerNames: ctx,
+      BenchmarkCheck check: ctx
+    ) flatten
+
+  // --- factory.yaml (§5.1) --------------------------------------------------------
+  class checkFactory: ctx :: CheckContext -> List(ValidationError) =>
+    ctx hasFactory ifFalse: [^#()]
+    n := ctx node: "factory.yaml"
+    forges := ctx factory codeForges size < 2
+      ifTrue: [#()]
+      ifFalse: [(n child: "repositories") items flatMap: [:r | self needsForge: r]]
+    defaults := #("workerDefaults", "agentDefaults", "scorerDefaults")
+      flatMap: [:k | n at: k check: [:v | self checkRunner: v in: ctx]]
+    forges ++ defaults
+
+  class needsForge: n :: SpecNode -> List(ValidationError) =>
+    (n has: "codeForge")
+      ifTrue: [#()]
+      ifFalse: [
+        n
+          fail: "codeForge"
+          rule: #required
+          message: "needed because `codeForges` lists more than one"
+      ]
+
+  class checkRunner: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    n at: "runner" check: [:v | ctx runnerRef: v]
+
+  // --- Workers (§5.2) -------------------------------------------------------------
+
+  /// There is exactly one foreman. A second one is an error in its own
+  /// file, and none is an error of the factory.
+  class checkForeman: ctx :: CheckContext -> List(ValidationError) =>
+    foremen := ctx foremen
+    ctx lacksForeman ifTrue: [
+      ^#(
+        ValidationError
+          path: "factory.yaml"
+          field: ""
+          rule: #foreman
+          message: "the factory needs a worker with `workerRole: foreman`"
+      )
+    ]
+    (foremen drop: 1) flatMap: [:w |
+      (ctx node: w path)
+        fail: "workerRole"
+        rule: #foreman
+        message: "only one worker can be the foreman; see {foremen first path}"
+    ]
+
+  class checkWorker: w :: WorkerSpec in: ctx :: CheckContext -> List(ValidationError) =>
+    n := ctx node: w path
+    #(
+      n at: "spawnableBy" check: [:v | self checkSpawnableBy: v in: ctx],
+      self checkRunner: n in: ctx,
+      ctx repositoryRefs: n,
+      ctx hasFactory ifTrue: [self checkSettings: (ctx settingsOf: w) at: n] ifFalse: [#()]
+    ) flatten
+
+  class checkSpawnableBy: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    (ctx hasFactory and: [ctx factory blueprint notNil])
+      ifTrue: [n fail: #exclusive message: "not allowed with a `blueprint`, which decides this"]
+      ifFalse: [n items flatMap: [:i | ctx workerRef: i]]
+
+  /// A worker's effective settings say what to run.
+  class checkSettings: s :: SettingsSpec at: n :: SpecNode -> List(ValidationError) =>
+    (s model isNil and: [s harness isNil]) ifTrue: [
+      ^n fail: #required message: "needs a `model` or a `harness`, here or in `workerDefaults`"
+    ]
+    (self isComplete: s) ifTrue: [#()] ifFalse: [self needsType: n]
+
+  /// True when a run knows its harness: a `model` stands for the default one.
+  class isComplete: s :: SettingsSpec -> Boolean =>
+    s harness match: [
+      nil -> s model notNil;
+      h -> h type notNil
+    ]
+
+  class needsType: n :: SpecNode -> List(ValidationError) =>
+    (n child: "harness")
+      fail: "type"
+      rule: #required
+      message: "needed because no `harness` is inherited"
+
+  // --- Automations (§5.4) -----------------------------------------------------------
+  class checkAutomation: a :: AutomationSpec in: ctx :: CheckContext -> List(ValidationError) =>
+    n := ctx node: a path
+    #(
+      n at: "worker" check: [:v | ctx workerRef: v],
+      n at: "stage" check: [:v | ctx stageRef: v],
+      self checkRunner: n in: ctx,
+      ctx repositoryRefs: n,
+      self checkHarness: a at: n in: ctx,
+      self checkSchedules: n
+    ) flatten
+
+  /// An automation's harness is complete once the worker's is added. A worker
+  /// whose own settings are not is an error of its own.
+  class checkHarness: a :: AutomationSpec
+      at: n :: SpecNode
+      in: ctx :: CheckContext -> List(ValidationError) =>
+    (a settings harness isNil or: [ctx hasFactory not]) ifTrue: [^#()]
+    worker := (ctx targetOf: a) ifNotNil: [:w | ctx settingsOf: w]
+    known := worker notNil and: [self isComplete: worker]
+    (known and: [(self isComplete: (a settings over: worker)) not])
+      ifTrue: [self needsType: n]
+      ifFalse: [#()]
+
+  /// At most one schedule goes without a name.
+  class checkSchedules: n :: SpecNode -> List(ValidationError) =>
+    schedules := (n child: "triggers") items
+      flatMap: [:t | (t has: "schedule") ifTrue: [#(t child: "schedule")] ifFalse: [#()]]
+    unnamed := schedules select: [:s | (s get: "name") isNil]
+    (unnamed drop: 1) flatMap: [:s |
+      s
+        fail: "name"
+        rule: #required
+        message: "needed because another schedule of this automation has no name"
+    ]
+
+  // --- Webhooks (§5.6) ----------------------------------------------------------------
+
+  /// The standard headers that carry credentials.
+  class credentialHeaders -> List(String) =>
+    #("authorization", "proxy-authorization", "cookie", "set-cookie")
+
+  class checkWebhook: n :: SpecNode -> List(ValidationError) =>
+    n
+      at: "deliveryIdHeader"
+      check: [:v |
+        (SpecPattern isHeaderName: v value)
+          ifFalse: [^v fail: #format message: "must be a valid HTTP header name"]
+        (self credentialHeaders includes: v value lowercase)
+          ifTrue: [v fail: #format message: "must not be a header that carries credentials"]
+          ifFalse: [#()]
+      ]
+
+  // --- Scorers (§5.7) -----------------------------------------------------------------
+  class checkScorer: s :: ScorerSpec in: ctx :: CheckContext -> List(ValidationError) =>
+    n := ctx node: s path
+    #(
+      (SpecPattern isNonBlank: s rubric)
+        ifTrue: [#()]
+        ifFalse: [n fail: #required message: "needs a rubric after the frontmatter"],
+      n at: "workers" check: [:v | v items flatMap: [:i | ctx workerRef: i]],
+      n at: "stages" check: [:v | v items flatMap: [:i | ctx stageRef: i]],
+      self checkRunner: n in: ctx,
+      self checkLabels: s at: n
+    ) flatten
+
+  /// Labels have different values, and their scores are on both sides of the
+  /// passing score.
+  class checkLabels: s :: ScorerSpec at: n :: SpecNode -> List(ValidationError) =>
+    labels := n child: "labels"
+    values := labels items collect: [:l | l child: "value"]
+    passing := s labels select: [:l | l score >= s passingScore]
+    #(
+      SpecNode repeatsIn: values message: "another label has this value",
+      passing isEmpty
+        ifTrue: [labels fail: #range message: "no label has a score of at least `passingScore`"]
+        ifFalse: [#()],
+      passing size =:= s labels size
+        ifTrue: [labels fail: #range message: "no label has a score below `passingScore`"]
+        ifFalse: [#()]
+    ) flatten
+
+  class checkScorerNames: ctx :: CheckContext -> List(ValidationError) =>
+    names := ctx definition scorers collect: [:s | (ctx node: s path) child: "name"]
+    SpecNode repeatsIn: names message: "another scorer has this name"

@@ -5,8 +5,9 @@
 ///
 /// The field rules are those of the Open Factory Spec v0.2.0 JSON Schemas,
 /// written by hand. Fields that are valid in the spec but that the first
-/// version cannot honour are `#unsupported` errors. Rules across files (runner
-/// references, one foreman, ...) are not checked here.
+/// version cannot honour are `#unsupported` errors. The rules that are only in
+/// the prose of the spec, such as those across files, are not checked here: see
+/// `FactoryResolver`.
 Object subclass: FactoryValidator
 
   /// Decode every file of `tree`.
@@ -15,8 +16,16 @@ Object subclass: FactoryValidator
   /// `Result error: errors`, a non-empty `List(ValidationError)` with every
   /// problem in every file, in file order.
   class validate: tree :: FactoryTree -> Result(FactoryDefinition, List(ValidationError)) =>
-    missing := (tree ofKind: #factory) isEmpty
-      ifTrue: [
+    errors := self errorsIn: tree
+    errors isEmpty ifTrue: [Result ok: (self decode: tree)] ifFalse: [Result error: errors]
+
+  /// Every broken rule in every file of `tree`, in file order.
+  class errorsIn: tree :: FactoryTree -> List(ValidationError) =>
+    known := (tree ofKind: #factory) isNotEmpty
+      or: [tree errors anySatisfy: [:e | e path =:= "factory.yaml" or: [e path =:= "."]]]
+    missing := known
+      ifTrue: [#()]
+      ifFalse: [
         #(
           ValidationError
             path: "factory.yaml"
@@ -25,14 +34,13 @@ Object subclass: FactoryValidator
             message: "factory.yaml is missing"
         )
       ]
-      ifFalse: [#()]
-    errors := missing ++ (tree resources flatMap: [:r | self check: r])
-    errors isEmpty ifTrue: [Result ok: (self decode: tree)] ifFalse: [Result error: errors]
+    missing ++ (tree resources flatMap: [:r | self check: r])
 
   /// Every broken rule in one file.
   class check: r :: Resource -> List(ValidationError) =>
     n := SpecNode of: r
-    (self isUnnamed: r) ifTrue: [^n fail: #format message: "the file needs a name before `.yaml`"]
+    (self isUnnamed: r)
+      ifTrue: [^n fail: #format message: "the file needs a name before its extension"]
     r kind match: [
       #factory -> FactorySpec check: n;
       #worker -> WorkerSpec check: n;
@@ -41,12 +49,17 @@ Object subclass: FactoryValidator
       #webhook -> WebhookSpec check: n;
       #scorer -> ScorerSpec check: n;
       #import -> ImportCheck check: n;
+      #override ->
+        n
+          fail: #unsupported
+          message: "overrides of imported components (`@<alias>/<name>`) are not supported yet";
       #benchmark -> self checkBenchmark: r node: n
     ]
 
-  /// True for a file called just `.yaml`, which gives its resource no name.
+  /// True for a file called just `.yaml` or `.yml`, which gives its resource no
+  /// name.
   class isUnnamed: r :: Resource -> Boolean =>
-    (r path splitOn: "/") last =:= ".yaml"
+    #(".yaml", ".yml") includes: (r path splitOn: "/") last
 
   class checkBenchmark: r :: Resource node: n :: SpecNode -> List(ValidationError) =>
     (self benchmarkKind: r) match: [
@@ -66,13 +79,18 @@ Object subclass: FactoryValidator
       ifTrue: [#task]
       ifFalse: [nil]
 
+  /// The typed values of a tree whose files are all valid. Without a
+  /// `factory.yaml`, `factory` is an empty `FactorySpec`.
   class decode: tree :: FactoryTree -> FactoryDefinition =>
+    root := tree at: "factory.yaml"
     benchmarks := tree ofKind: #benchmark
     suites := benchmarks select: [:r | (self benchmarkKind: r) =:= #suite]
     tasks := benchmarks select: [:r | (self benchmarkKind: r) =:= #task]
     FactoryDefinition new: #{
       #root => tree root,
-      #factory => FactorySpec from: (SpecNode of: (tree ofKind: #factory) first),
+      #factory => root isNil
+        ifTrue: [FactorySpec new]
+        ifFalse: [FactorySpec from: (SpecNode of: root)],
       #workers => (tree ofKind: #worker)
         collect: [:r | WorkerSpec from: (SpecNode of: r) resource: r],
       #automations => (tree ofKind: #automation)

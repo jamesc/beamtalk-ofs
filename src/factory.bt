@@ -1,0 +1,47 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Factory — a whole factory tree, checked and resolved.
+///
+/// Every reference in it exists, and every worker, automation and scorer has
+/// its effective settings. It is plain immutable data with no blocks, so it can
+/// be kept across code reloads. `FactoryResolver` builds it.
+///
+/// `secrets` and `mcpServers` are those declared for the factory as a whole.
+/// They are not merged into the settings of any worker.
+Value subclass: Factory
+  field: root :: String = ""
+  field: name :: String = ""
+  field: description :: String | Nil = nil
+  field: codeForges :: List(String) = #()
+  field: repositories :: List(RepositorySpec) = #()
+  field: secrets :: List(String) = #()
+  field: mcpServers :: Dictionary(String, McpServerSpec) = #{}
+  field: integrations :: List(String) = #()
+  field: cloudProviders :: CloudProvidersSpec | Nil = nil
+  field: foreman :: String = ""
+  field: blueprint :: Scope | Nil = nil
+  field: workers :: List(Worker) = #()
+  field: automations :: List(Automation) = #()
+  field: runners :: List(RunnerSpec) = #()
+  field: webhooks :: List(WebhookSpec) = #()
+  field: scorers :: List(Scorer) = #()
+  field: suites :: List(BenchmarkSuiteSpec) = #()
+  field: tasks :: List(BenchmarkTaskSpec) = #()
+
+  /// The worker with a name, or nil.
+  worker: name :: String -> Worker | Nil =>
+    self.workers detect: [:w | w name =:= name] ifNone: [nil]
+
+  /// The automation with a name, or nil.
+  automation: name :: String -> Automation | Nil =>
+    self.automations detect: [:a | a name =:= name] ifNone: [nil]
+
+  /// The runner with a name, or nil.
+  runner: name :: String -> RunnerSpec | Nil =>
+    self.runners detect: [:r | r name =:= name] ifNone: [nil]
+
+  /// The blueprint stage with a name, in any scope, or nil.
+  stage: name :: String -> Stage | Nil =>
+    self.blueprint isNil ifTrue: [^nil]
+    self.blueprint allStages detect: [:s | s name =:= name] ifNone: [nil]

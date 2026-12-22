@@ -1,0 +1,64 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// BenchmarkCheck — the rules for `benchmarks/` that the JSON Schemas cannot
+/// express (§5.8 of the spec).
+Object subclass: BenchmarkCheck
+
+  class check: ctx :: CheckContext -> List(ValidationError) =>
+    suites := ctx definition suites
+    names := suites collect: [:s | (ctx node: s path) child: "name"]
+    #(
+      suites flatMap: [:s | self checkSuite: s in: ctx],
+      SpecNode repeatsIn: names message: "another suite has this name",
+      self checkTasks: ctx
+    ) flatten
+
+  class checkSuite: s :: BenchmarkSuiteSpec in: ctx :: CheckContext -> List(ValidationError) =>
+    n := ctx node: s path
+    #(
+      n at: "worker" check: [:v | ctx workerRef: v],
+      n at: "stage" check: [:v | ctx stageRef: v],
+      n at: "correctnessScorer" check: [:v | v at: "runner" check: [:r | ctx runnerRef: r]],
+      n at: "configurations" check: [:v | self checkConfigurations: v in: ctx],
+      n at: "tasks" check: [:v | v items flatMap: [:t | self checkTask: t of: s in: ctx]]
+    ) flatten
+
+  class checkConfigurations: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    names := n items collect: [:c | c child: "name"]
+    workers := n items flatMap: [:c |
+      c at: "workers" check: [:v | v items flatMap: [:w | ctx workerRef: (w child: "worker")]]
+    ]
+    workers ++ (SpecNode repeatsIn: names message: "another configuration has this name")
+
+  class checkTask: n :: SpecNode
+      of: s :: BenchmarkSuiteSpec
+      in: ctx :: CheckContext -> List(ValidationError) =>
+    (ctx lacks: "benchmarks/{s slug}/tasks/{n value}.yaml")
+      ifTrue: [n fail: #unknown_reference message: "the suite has no task file with this name"]
+      ifFalse: [#()]
+
+  /// Every task file is listed by its suite. A directory of tasks with no
+  /// `suite.yaml` is one error.
+  class checkTasks: ctx :: CheckContext -> List(ValidationError) =>
+    listed := ctx definition suites inject: #{} into: [:acc :s | acc at: s slug put: s tasks]
+    slugs := (ctx definition tasks collect: [:t | t suite]) unique
+    orphaned := slugs select: [:slug |
+      (ctx lacks: "benchmarks/{slug}/suite.yaml") and: [ctx isWhole: "benchmarks/{slug}"]
+    ]
+    unlisted := ctx definition tasks
+      reject: [:t | (listed at: t suite ifAbsent: [#(t slug)]) includes: t slug]
+    (orphaned collect: [:slug |
+      ValidationError
+        path: "benchmarks/{slug}/suite.yaml"
+        field: ""
+        rule: #required
+        message: "suite.yaml is missing, but the suite has tasks"
+    ]
+    )
+      ++ (unlisted flatMap: [:t |
+        (ctx node: t path)
+          fail: #unknown_file
+          message: "the `tasks` of suite.yaml do not list this task"
+      ]
+      )

@@ -42,7 +42,7 @@ Value subclass: ScorerSpec
       n at: "labels" check: [:v | v list: [:i | LabelSpec check: i] min: 2],
       n at: "passingScore" check: [:v | v numberFrom: 0 to: 1],
       n at: "samplingRate" check: [:v | v numberFrom: 0 to: 100],
-      n at: "model" check: [:v | v nonBlank],
+      n at: "model" check: [:v | v modelRef],
       SettingsSpec checkShared: n
     ) flatten
 

@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// ValidationError — one broken field rule in a loaded factory file.
+/// ValidationError — one broken rule in a loaded factory file.
 ///
 /// `path` is the file, relative to the factory root. `field` is the place
 /// within the file, e.g. `harness.type`, `triggers[0].event` or
@@ -19,7 +19,17 @@
 /// | `#duplicate` | a list that must be unique repeats an entry |
 /// | `#exclusive` | the field cannot be used here, given the other fields |
 /// | `#unsupported` | valid in the spec, but not supported by `ofs` yet |
-/// | `#unknown_file` | a file under `benchmarks/` that the spec does not define |
+/// | `#unknown_file` | a file under `benchmarks/` that the spec does not define, or that its suite does not list |
+///
+/// and, for the rules across files:
+///
+/// | Rule | Meaning |
+/// |---|---|
+/// | `#unknown_reference` | names a worker, runner, stage, repository, task or file that does not exist |
+/// | `#unreadable` | names a file that cannot be read |
+/// | `#foreman` | there is not exactly one foreman, or it is not where it must be |
+/// | `#unreachable` | no path from a scope's `start` leads to `end` |
+/// | `#cycle` | a worker's scope contains, directly or not, another scope of the same worker |
 ///
 /// Messages never repeat the offending value, which may be a secret. `field`
 /// shows mapping keys, except for the parts that may hold a value by mistake:

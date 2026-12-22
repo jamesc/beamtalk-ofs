@@ -1,0 +1,150 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// CheckContext — what the checks across files know about a tree.
+///
+/// Some files may have failed on their own already. Those that did not load are
+/// in `tree errors`, and those that broke a field rule are in `invalid`.
+/// `definition` holds the typed values of the others. A check here never blames
+/// a file for something that a failed file may explain.
+Value subclass: CheckContext
+  field: tree :: FactoryTree = FactoryTree new
+  field: definition :: FactoryDefinition = FactoryDefinition new
+  field: invalid :: List(String) = #()
+  field: prompts :: Dictionary(String, String | Symbol) = #{}
+
+  /// The context of a tree whose field rules gave `errors`.
+  class of: tree :: FactoryTree errors: errors :: List(ValidationError) -> CheckContext =>
+    invalid := (errors collect: [:e | e path]) unique
+    valid := tree withResources: (tree resources reject: [:r | invalid includes: r path])
+    definition := FactoryValidator decode: valid
+    CheckContext
+      tree: tree
+      definition: definition
+      invalid: invalid
+      prompts: (definition factory blueprint match: [
+        nil -> #{};
+        b -> PromptFiles read: b from: tree
+      ]
+      )
+
+  // --- What is known ----------------------------------------------------------
+
+  /// The root node of a file, empty when it did not load.
+  node: path :: String -> SpecNode =>
+    (self.tree at: path) match: [
+      nil -> SpecNode path: path field: "" value: #{};
+      r -> SpecNode of: r
+    ]
+
+  /// True when `factory.yaml` is valid, so that its values can be used.
+  hasFactory -> Boolean =>
+    (self.tree at: "factory.yaml") notNil and: [(self.invalid includes: "factory.yaml") not]
+
+  factory -> FactorySpec => self.definition factory
+
+  /// The paths of the files and directories that did not load.
+  unloaded -> List(String) => self.tree errors collect: [:e | e path]
+
+  /// True when the file does not exist. A file that failed, or that is in a
+  /// directory that could not be read, does exist or may.
+  lacks: path :: String -> Boolean =>
+    (self.tree at: path) isNil
+      and: [(self unloaded anySatisfy: [:p | self path: p covers: path]) not]
+
+  /// True when nothing in a directory failed, so that what is missing there is
+  /// missing.
+  isWhole: directory :: String -> Boolean =>
+    (self unloaded ++ self.invalid)
+      allSatisfy: [:p | ((self path: p covers: directory) or: [self path: directory covers: p]) not]
+
+  path: outer :: String covers: inner :: String -> Boolean =>
+    outer =:= "." or: [outer =:= inner or: [inner startsWith: "{outer}/"]]
+
+  // --- Workers and their settings ------------------------------------------------
+
+  /// The worker with a name, or nil when there is none or its file failed.
+  worker: name :: String -> WorkerSpec | Nil =>
+    self.definition workers detect: [:w | w name =:= name] ifNone: [nil]
+
+  foremen -> List(WorkerSpec) =>
+    self.definition workers select: [:w | w role =:= #foreman]
+
+  /// True when no worker is the foreman, and neither a worker file that failed
+  /// nor an import, which can bring in workers, may be why.
+  lacksForeman -> Boolean =>
+    self foremen isEmpty and: [(self isWhole: "workers") and: [self isWhole: "imports"]]
+
+  /// The worker that an automation runs: that of its stage, the one it names, or
+  /// the foreman. Nil when that is not known.
+  targetOf: a :: AutomationSpec -> WorkerSpec | Nil =>
+    a stage match: [
+      nil -> a worker match: [
+        nil -> self foremen size =:= 1 ifTrue: [self foremen first] ifFalse: [nil];
+        name -> self worker: name
+      ];
+      name -> (self stage: name) ifNotNil: [:s | self worker: s worker]
+    ]
+
+  settingsOf: w :: WorkerSpec -> SettingsSpec =>
+    w settings over: self factory defaults
+
+  // --- The blueprint ---------------------------------------------------------------
+  stage: name :: String -> StageSpec | Nil =>
+    self factory blueprint match: [
+      nil -> nil;
+      b -> b allStages detect: [:s | s name =:= name] ifNone: [nil]
+    ]
+
+  // --- References ------------------------------------------------------------------
+
+  /// The node names a worker.
+  workerRef: n :: SpecNode -> List(ValidationError) =>
+    (self lacks: "workers/{n value}/worker.md")
+      ifTrue: [n fail: #unknown_reference message: "there is no worker with this name"]
+      ifFalse: [#()]
+
+  /// The node names a runner, or is null.
+  runnerRef: n :: SpecNode -> List(ValidationError) =>
+    (n value notNil and: [self lacks: "runners/{n value}.yaml"])
+      ifTrue: [n fail: #unknown_reference message: "there is no runner with this name"]
+      ifFalse: [#()]
+
+  /// The node names a blueprint stage, in any scope.
+  stageRef: n :: SpecNode -> List(ValidationError) =>
+    (self hasFactory and: [(self stage: n value) isNil]) ifFalse: [^#()]
+    self factory blueprint isNil
+      ifTrue: [n fail: #unknown_reference message: "needs a `blueprint` in factory.yaml"]
+      ifFalse: [n fail: #unknown_reference message: "the blueprint has no stage with this name"]
+
+  /// The `requiredRepos` of a file name repositories of the factory.
+  repositoryRefs: n :: SpecNode -> List(ValidationError) =>
+    self hasFactory ifFalse: [^#()]
+    n at: "requiredRepos" check: [:list | list items flatMap: [:i | self repositoryRef: i]]
+
+  repositoryRef: n :: SpecNode -> List(ValidationError) =>
+    ref := RepositorySpec from: n
+    found := self repositoriesFor: ref
+    found isEmpty ifTrue: [
+      ^n
+        fail: #unknown_reference
+        message: "factory.yaml has no repository with this owner, name and code forge"
+    ]
+    forges := ((found collect: [:r | r codeForge]) reject: [:f | f isNil]) unique
+    (ref codeForge isNil and: [forges size > 1])
+      ifTrue: [
+        n
+          fail: "codeForge"
+          rule: #required
+          message: "needed because the factory has this repository on several code forges"
+      ]
+      ifFalse: [#()]
+
+  /// The factory's repositories that a reference may mean. One whose code forge
+  /// is not known is not ruled out by it.
+  repositoriesFor: ref :: RepositorySpec -> List(RepositorySpec) =>
+    self factory attachedRepositories select: [:r |
+      forges := #(r codeForge, ref codeForge)
+      r owner =:= ref owner
+        and: [r name =:= ref name and: [(forges includes: nil) or: [forges unique size =:= 1]]]
+    ]

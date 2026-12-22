@@ -5,13 +5,19 @@
 ///
 /// `path` is relative to the factory root. `line` is 1-based, or nil where
 /// the position is not known. `kind` is one of `#symlink`, `#unreadable`,
-/// `#missing_fence`, `#invalid_yaml`, `#duplicate_key`, `#not_a_mapping`,
-/// `#missing_file`.
+/// `#missing_fence`, `#invalid_yaml`, `#duplicate_key`, `#multiple_documents`,
+/// `#not_a_mapping`, `#missing_file`.
 Value subclass: LoadError
   field: path :: String = ""
   field: line :: Integer | Nil = nil
   field: kind :: Symbol = #invalid_yaml
   field: message :: String = ""
+
+  /// The place within the file, as for a `ValidationError`: always the whole file.
+  field -> String => ""
+
+  /// The rule broken, as for a `ValidationError`: the `kind`.
+  rule -> Symbol => self.kind
 
   /// "path:line: message", or "path: message" when the line is unknown.
   describe -> String =>

@@ -1,0 +1,28 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Harness — the agent harness a run uses, with everything inherited.
+///
+/// `model` is nil when the harness's own default applies. `reasoningLevel` and
+/// `auth` are nil when there is none.
+Value subclass: Harness
+  field: type :: String = ""
+  field: model :: String | Nil = nil
+  field: reasoningLevel :: String | Nil = nil
+  field: auth :: HarnessAuthSpec | Nil = nil
+
+  /// The effective harness of a `HarnessSpec` at the end of its cascade.
+  class from: h :: HarnessSpec -> Harness =>
+    Harness
+      type: (h type ifNil: [""])
+      model: (h model =:= "" ifTrue: [nil] ifFalse: [h model])
+      reasoningLevel: (h reasoningLevel match: [
+        #clear -> nil;
+        level -> level
+      ]
+      )
+      auth: (h auth match: [
+        #clear -> nil;
+        auth -> auth
+      ]
+      )

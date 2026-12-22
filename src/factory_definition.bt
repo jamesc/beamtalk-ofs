@@ -4,7 +4,7 @@
 /// FactoryDefinition — every file of a factory tree, decoded.
 ///
 /// Each file is valid on its own. References between files have not been
-/// checked, and settings have not been inherited.
+/// checked, and settings have not been inherited: see `Factory` for that.
 Value subclass: FactoryDefinition
   field: root :: String = ""
   field: factory :: FactorySpec = FactorySpec new

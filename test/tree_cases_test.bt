@@ -1,0 +1,71 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// TreeCasesTest — holds `ofs` to `test/fixtures/spec/trees.tsv`, a table of
+/// small trees that each break one of the rules across files, or sit just
+/// inside it. `scripts/cross_check.py` holds the spec's own schemas to the same
+/// table: they accept each file on its own.
+TestCase subclass: TreeCasesTest
+
+  root => "_build/ofs_tmp/trees"
+
+  json: text => (Json parse: text) unwrap
+
+  /// The files of a case: the changes set over the base tree.
+  files: changes over: base =>
+    changes keys
+      inject: base
+      into: [:acc :path |
+        old := base at: path ifAbsent: [nil]
+        new := changes at: path
+        merged := (new isKindOf: Dictionary) and: [old isKindOf: Dictionary]
+        acc at: path put: (merged ifTrue: [old merge: new] ifFalse: [new])
+      ]
+
+  text: content path: path =>
+    content match: [
+      raw :: String -> raw;
+      whole :: List ->
+        self
+          data: whole first
+          body: (whole size > 1 ifTrue: [whole last] ifFalse: ["Do it."])
+          path: path;
+      data -> self data: data body: "Do it." path: path
+    ]
+
+  data: data body: body path: path =>
+    yaml := Json generate: data
+    (path endsWith: ".md") ifTrue: ["---\n{yaml}\n---\n{body}\n"] ifFalse: ["{yaml}\n"]
+
+  write: files to: root =>
+    File deleteAll: root
+    files keysAndValuesDo: [:path :content |
+      content isNil ifFalse: [
+        parts := path splitOn: "/"
+        (File mkdirAll: "{root}/{(parts take: parts size - 1) join: "/"}") unwrap
+        (File writeAll: "{root}/{path}" contents: (self text: content path: path)) unwrap
+      ]
+    ]
+
+  errors: root =>
+    (FactoryResolver load: root) match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs collect: [:e | "{e path} {e field}:{e rule asString}"]
+    ]
+
+  /// Every row of the table that `ofs` gets wrong, with what it reported.
+  wrong: rows over: base =>
+    rows flatMap: [:l |
+      #[expected, _invalid, changes] := (l splitOn: "\t") asArray
+      self write: (self files: (self json: changes) over: base) to: self root
+      wanted := expected =:= "ok" ifTrue: [#()] ifFalse: [expected splitOn: "; "]
+      actual := self errors: self root
+      actual sort =:= wanted sort ifTrue: [#()] ifFalse: [#("{l} => {actual join: "; "}")]
+    ]
+
+  testEveryTree =>
+    text := (File readAll: "test/fixtures/spec/trees.tsv") unwrap
+    rows := text lines reject: [:l | l isEmpty or: [l startsWith: "#"]]
+    base := self json: (rows first splitOn: "\t") last
+    self assert: rows size > 100
+    self assert: (self wrong: rows rest over: base) equals: #()

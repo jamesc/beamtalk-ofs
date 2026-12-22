@@ -1,0 +1,19 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Automation — an automation with its target and effective settings.
+///
+/// `worker` is the worker that runs it: the one it names, the foreman, or the
+/// worker of `stage`. `stage` is nil unless it targets a blueprint stage.
+/// `requiredRepos` holds the worker's repositories and then its own.
+Value subclass: Automation
+  field: path :: String = ""
+  field: name :: String = ""
+  field: displayName :: String | Nil = nil
+  field: enabled :: Boolean = true
+  field: worker :: String = ""
+  field: stage :: String | Nil = nil
+  field: settings :: Settings = Settings new
+  field: requiredRepos :: List(RepositorySpec) = #()
+  field: triggers :: List(TriggerSpec) = #()
+  field: prompt :: String = ""

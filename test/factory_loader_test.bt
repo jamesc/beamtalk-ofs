@@ -146,3 +146,38 @@ TestCase subclass: FactoryLoaderTest
       Result error: e -> e
     ]
     self assert: (errs collect: [:e | e kind]) equals: #(#symlink, #missing_file)
+
+  testImportsWithYmlExtensionAreLoaded =>
+    self
+      assert: (FactoryLoader classify: "imports/shared.yml")
+      equals: #{#kind => #import, #name => "shared", #markdown => false}
+    self
+      assert: (FactoryLoader classify: "runners/linux.yml")
+      equals: nil
+
+  testOverridesOfImportedComponentsAreLoaded =>
+    kinds := #(
+      "workers/@a/b/worker.md", "automations/@a/b/automation.md", "scorers/@a/b/scorer.md",
+      "runners/@a/b.yaml", "routers/@a/b.yaml"
+    )
+      collect: [:p | (FactoryLoader classify: p) at: #kind]
+    self assert: kinds unique equals: #(#override)
+    #(
+      "workers/@a/b/notes.md", "workers/a/b/worker.md", "runners/a/b.yaml", "runners/@a/b.txt",
+      "webhooks/@a/b.yaml", "routers/b.yaml"
+    )
+      do: [:p | self assert: (FactoryLoader classify: p) equals: nil]
+
+  testSymlinksThatMayHideAnImportAreReported =>
+    #(
+      "imports/a.yml", "workers/@a", "workers/@a/b", "workers/@a/b/worker.md", "runners/@a",
+      "runners/@a/b.yaml", "routers", "routers/@a"
+    )
+      do: [:p | self assert: (FactoryLoader matters: p)]
+    #("imports/a.txt", "workers/@a/b/skills", "runners/@a/b.txt", "routers/a")
+      do: [:p | self deny: (FactoryLoader matters: p)]
+
+  testReadKeepsTheFilesThatParsed =>
+    tree := FactoryLoader read: "test/fixtures/broken"
+    self assert: (tree resources collect: [:r | r path]) equals: #("factory.yaml")
+    self assert: tree errors equals: (self errors: "broken")

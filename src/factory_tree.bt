@@ -4,9 +4,13 @@
 /// FactoryTree — the raw result of loading a factory directory.
 ///
 /// Holds every resource that parsed, in path order. No validation has run.
+/// `files` is the path of every regular file under the root, resource or not.
+/// `errors` is empty in a tree from `FactoryLoader load:`; see `read:`.
 Value subclass: FactoryTree
   field: root :: String = ""
   field: resources :: List(Resource) = #()
+  field: files :: List(String) = #()
+  field: errors :: List(LoadError) = #()
 
   /// The resources of one kind, e.g. `tree ofKind: #worker`.
   ofKind: kind :: Symbol -> List(Resource) =>
