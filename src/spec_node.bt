@@ -20,10 +20,17 @@ Value subclass: SpecNode
 
   /// One error for each node whose value repeats that of an earlier one.
   class repeatsIn: nodes :: List(SpecNode) message: message :: String -> List(ValidationError) =>
+    self repeatsIn: nodes by: [:n | n value] message: message
+
+  /// One error for each node for which `key` gives the same as for an earlier one.
+  class repeatsIn: nodes :: List(SpecNode)
+      by: key :: Block(SpecNode, Object)
+      message: message :: String -> List(ValidationError) =>
     seen := Set new
     nodes flatMap: [:n |
-      repeated := seen includes: n value
-      seen := seen add: n value
+      k := key value: n
+      repeated := seen includes: k
+      seen := seen add: k
       repeated ifTrue: [n fail: #duplicate message: message] ifFalse: [#()]
     ]
 

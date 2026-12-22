@@ -80,7 +80,10 @@ Value subclass: FactorySpec
   /// `repositories` with the code forge filled in where the factory has only
   /// one, which is the one they inherit.
   attachedRepositories -> List(RepositorySpec) =>
-    self.codeForges size =:= 1 ifFalse: [^self.repositories]
-    self.repositories collect: [:r |
-      r codeForge isNil ifTrue: [r withCodeForge: self.codeForges first] ifFalse: [r]
-    ]
+    self.repositories collect: [:r | self attached: r]
+
+  /// An entry of `repositories` with its code forge filled in.
+  attached: r :: RepositorySpec -> RepositorySpec =>
+    (r codeForge isNil and: [self.codeForges size =:= 1])
+      ifTrue: [r withCodeForge: self.codeForges first]
+      ifFalse: [r]

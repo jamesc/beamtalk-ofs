@@ -45,3 +45,8 @@ Value subclass: Factory
   stage: name :: String -> Stage | Nil =>
     self.blueprint isNil ifTrue: [^nil]
     self.blueprint allStages detect: [:s | s name =:= name] ifNone: [nil]
+
+  /// The scope that directly holds the blueprint stage with a name, or nil. Its
+  /// `worker` is the one that starts the stage.
+  scopeOf: name :: String -> Scope | Nil =>
+    self.blueprint isNil ifTrue: [nil] ifFalse: [self.blueprint scopeOf: name]

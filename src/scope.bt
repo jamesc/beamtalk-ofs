@@ -16,6 +16,13 @@ Value subclass: Scope
   stage: name :: String -> Stage | Nil =>
     self.stages detect: [:s | s name =:= name] ifNone: [nil]
 
+  /// This scope or the one nested in it that holds the stage with a name, or nil.
+  scopeOf: name :: String -> Scope | Nil =>
+    (self stage: name) isNil ifFalse: [^self]
+    nested := self.stages flatMap: [:s | s scope isNil ifTrue: [#()] ifFalse: [#(s scope)]]
+    nested do: [:s | (s scopeOf: name) ifNotNil: [:found | ^found]]
+    nil
+
   /// Every stage of this scope and of the scopes nested in it.
   allStages -> List(Stage) =>
     self.stages

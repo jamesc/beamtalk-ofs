@@ -130,13 +130,13 @@ Value subclass: CheckContext
         fail: #unknown_reference
         message: "factory.yaml has no repository with this owner, name and code forge"
     ]
-    forges := ((found collect: [:r | r codeForge]) reject: [:f | f isNil]) unique
+    forges := (found collect: [:r | r codeForge]) unique
     (ref codeForge isNil and: [forges size > 1])
       ifTrue: [
         n
           fail: "codeForge"
           rule: #required
-          message: "needed because the factory has this repository on several code forges"
+          message: "needed because factory.yaml has several repositories with this owner and name"
       ]
       ifFalse: [#()]
 

@@ -127,8 +127,12 @@ return one `Factory`: typed, immutable data with no blocks in it.
 - Every worker, automation and scorer has its effective `settings`. An automation
   also has the `worker` that runs it, and that worker's `requiredRepos` before its
   own.
+- `factory.yaml` lists a repository once. Where `codeForges` has exactly one entry,
+  a repository without `codeForge` is on that one. A `requiredRepos` entry without
+  `codeForge` is an error when several repositories have its owner and name.
 - Every blueprint stage has `run`: `#inline` when its worker is the worker of its
   scope, else `#child`. `prompt` is the text, also when the blueprint names a file.
+  `Factory scopeOf:` gives the scope that directly holds a stage.
 - `Factory secrets` and `Factory mcpServers` are those at the top of
   `factory.yaml`. The spec does not say that workers inherit them, so they are not
   merged into any worker's settings.
@@ -161,7 +165,8 @@ out.
 
 A worker needs a `model` or a `harness` from some level. A `harness` with no
 `type` needs one to inherit: over an inherited `model` it is a `#required` error,
-because it would replace the model without saying what to run.
+because it would replace the model without saying what to run. The spec has no
+such rule; this is a restriction of `ofs`.
 
 ### Checked against the spec's schemas
 

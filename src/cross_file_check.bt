@@ -28,22 +28,22 @@ Object subclass: CrossFileCheck
   class checkFactory: ctx :: CheckContext -> List(ValidationError) =>
     ctx hasFactory ifFalse: [^#()]
     n := ctx node: "factory.yaml"
-    forges := ctx factory codeForges size < 2
-      ifTrue: [#()]
-      ifFalse: [(n child: "repositories") items flatMap: [:r | self needsForge: r]]
     defaults := #("workerDefaults", "agentDefaults", "scorerDefaults")
       flatMap: [:k | n at: k check: [:v | self checkRunner: v in: ctx]]
-    forges ++ defaults
+    (self checkRepositories: (n child: "repositories") items in: ctx factory) ++ defaults
+
+  /// With several code forges every repository names one. No repository is
+  /// listed twice; one that still has to name its forge is not compared.
+  class checkRepositories: nodes :: List(SpecNode) in: f :: FactorySpec -> List(ValidationError) =>
+    unclear := nodes select: [:r | f codeForges size > 1 and: [(r has: "codeForge") not]]
+    repeated := SpecNode
+      repeatsIn: (nodes reject: [:r | unclear includes: r])
+      by: [:r | (f attached: (RepositorySpec from: r)) withDeferred: false]
+      message: "repeats an earlier repository"
+    (unclear flatMap: [:r | self needsForge: r]) ++ repeated
 
   class needsForge: n :: SpecNode -> List(ValidationError) =>
-    (n has: "codeForge")
-      ifTrue: [#()]
-      ifFalse: [
-        n
-          fail: "codeForge"
-          rule: #required
-          message: "needed because `codeForges` lists more than one"
-      ]
+    n fail: "codeForge" rule: #required message: "needed because `codeForges` lists more than one"
 
   class checkRunner: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     n at: "runner" check: [:v | ctx runnerRef: v]
@@ -128,11 +128,11 @@ Object subclass: CrossFileCheck
       ifTrue: [self needsType: n]
       ifFalse: [#()]
 
-  /// At most one schedule goes without a name.
+  /// At most one schedule goes without a name. A blank one is no name.
   class checkSchedules: n :: SpecNode -> List(ValidationError) =>
     schedules := (n child: "triggers") items
       flatMap: [:t | (t has: "schedule") ifTrue: [#(t child: "schedule")] ifFalse: [#()]]
-    unnamed := schedules select: [:s | (s get: "name") isNil]
+    unnamed := schedules select: [:s | (SpecPattern isNonBlank: ((s get: "name") ifNil: [""])) not]
     (unnamed drop: 1) flatMap: [:s |
       s
         fail: "name"

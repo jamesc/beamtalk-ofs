@@ -26,6 +26,16 @@ ok	-	{"factory.yaml": {"codeForges": ["g"]}}
 ok	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}]}}
 factory.yaml repositories[1].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "s"}]}}
 factory.yaml repositories[0].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
+# 5.1: a repository is listed once, with the one code forge filled in
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "deferred": true}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "g", "deferred": true}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "g", "deferred": true}]}}
+factory.yaml repositories[2]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "s"}, {"owner": "o", "name": "r", "deferred": true}]}}
+ok	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "h"}]}}
+ok	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}}
+ok	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "p", "name": "r"}, {"owner": "o", "name": "s"}]}}
+factory.yaml repositories[0].codeForge:required; factory.yaml repositories[1].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "deferred": true}]}}
 # 5.1: requiredRepos match a repository of the factory
 ok	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}], "requiredRepos": [{"owner": "o", "name": "r"}]}}
 workers/a/worker.md requiredRepos[1]:unknown_reference	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "s"}]}}
@@ -36,6 +46,11 @@ workers/a/worker.md requiredRepos[0]:unknown_reference	-	{"factory.yaml": {"code
 ok	-	{"workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
 workers/a/worker.md requiredRepos[0].codeForge:required	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
 ok	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "h"}]}}
+workers/a/worker.md requiredRepos[0].codeForge:required	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+ok	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "g"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r", "codeForge": "g"}, {"owner": "o", "name": "r", "codeForge": "h"}]}}
+workers/a/worker.md requiredRepos[0].codeForge:required	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+ok	-	{"factory.yaml": {"codeForges": ["g"], "repositories": [{"owner": "o", "name": "r", "codeForge": "h"}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
+factory.yaml repositories[1]:duplicate	-	{"factory.yaml": {"repositories": [{"owner": "o", "name": "r"}, {"owner": "o", "name": "r", "deferred": true}]}, "workers/a/worker.md": {"requiredRepos": [{"owner": "o", "name": "r"}]}}
 # 5.2: exactly one foreman
 factory.yaml :foreman	-	{"workers/f/worker.md": null}
 factory.yaml :foreman	-	{"workers/f/worker.md": null, "workers/a/worker.md": null}
@@ -110,6 +125,9 @@ automations/x/automation.md stage:unknown_reference	-	{"automations/x/automation
 ok	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": "n"}}]}}
 automations/x/automation.md triggers[1].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}]}}
 automations/x/automation.md triggers[2].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": null}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": "n"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}]}}
+ok	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": ""}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": "n"}}]}}
+automations/x/automation.md triggers[1].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": ""}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": ""}}]}}
+automations/x/automation.md triggers[1].schedule.name:required	-	{"automations/x/automation.md": {"triggers": [{"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily"}}, {"provider": "schedule", "event": "cron_fired", "schedule": {"cron": "@daily", "name": " "}}]}}
 # 5.6: deliveryIdHeader is a header name that carries no credential
 ok	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "X-Request-Id"}}
 webhooks/x.yaml deliveryIdHeader:format	-	{"webhooks/x.yaml": {"secretName": "S", "deliveryIdHeader": "X Id"}}

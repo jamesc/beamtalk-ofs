@@ -115,15 +115,16 @@ Object subclass: FactoryResolver
       #rubric => s rubric
     }
 
-  /// References with the code forge of the repository they mean, each once.
+  /// References with the code forge of the repository they mean, each once. The
+  /// forge is unknown when neither `factory.yaml` nor any of `refs` gives it.
   class repositories: refs :: List(RepositorySpec)
       in: ctx :: CheckContext -> List(RepositorySpec) =>
     (refs collect: [:ref |
-      ref codeForge isNil
-        ifTrue: [ref withCodeForge: (ctx repositoriesFor: ref) first codeForge]
-        ifFalse: [ref]
+      same := refs select: [:r | r owner =:= ref owner and: [r name =:= ref name]]
+      known := (#(ref) ++ (ctx repositoriesFor: ref) ++ same) collect: [:r | r codeForge]
+      ref withCodeForge: (known detect: [:forge | forge notNil] ifNone: [nil])
     ]
-    ) unique
+    ) withoutDuplicatesBy: [:r | r]
 
   class scope: s :: ScopeSpec in: ctx :: CheckContext -> Scope =>
     Scope
