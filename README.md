@@ -77,7 +77,8 @@ with its bytes and whether it is executable.
 - No file in a skill folder is left out, `.git` and `.DS_Store` included.
 - A symlink, FIFO or device anywhere under a skill folder is an error.
 - A folder may hold 5 MB (5,242,880 bytes). `load:options:` with
-  `#maxSkillBytes` sets another limit. Sizes are checked before anything is read.
+  `#maxSkillBytes` sets another limit. Sizes are checked before anything is
+  read, and the bytes read are checked again.
 
 Where the rules come from:
 

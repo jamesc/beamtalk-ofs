@@ -164,6 +164,22 @@ TestCase subclass: SkillsTest
     self assert: (FactoryResolver load: root options: #{#maxSkillBytes => size}) isOk
     self assert: FactoryLoader defaultMaxSkillBytes equals: 5242880
 
+  // A file can grow between the walk, which has the sizes, and the read.
+  testLimitHoldsForTheBytesRead =>
+    root := "_build/ofs_tmp/skills_grown"
+    File deleteAll: root
+    (File mkdirAll: "{root}/skills/k") unwrap
+    skill := "---\nname: k\ndescription: d\n---\n"
+    (File writeAll: "{root}/skills/k/SKILL.md" contents: skill) unwrap
+    stale := (Ofs scanTree: root) at: #sizes put: #{"skills/k/SKILL.md" => 0}
+    (FactoryLoader loadSkill: "skills/k" in: root scan: stale limit: 10) match: [
+      Result ok: _ -> self fail: "the limit was not applied";
+      Result error: errors ->
+        self
+          assert: (errors collect: [:e | "{e path} {e rule asString}"])
+          equals: #("skills/k/SKILL.md too_large")
+    ]
+
   testSpecialFileInASkillIsReported =>
     root := self tree: "fifo" files: #{"skills/a/SKILL.md" => self skill: "a" about: "d"}
     Erlang os cmd: "mkfifo {root}/skills/a/pipe"

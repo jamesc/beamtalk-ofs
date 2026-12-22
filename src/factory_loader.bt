@@ -229,16 +229,25 @@ Object subclass: FactoryLoader
     // Sizes come from the scan, so that a huge file is never read.
     sizes :: Dictionary := scan at: #sizes
     total := mine inject: 0 into: [:sum :f | sum + (sizes at: f)]
-    total > limit ifTrue: [
-      ^self
-        skillError: path
-        kind: #too_large
-        message: "the skill folder holds {total} bytes; the limit is {limit}"
-    ]
+    total > limit ifTrue: [^self tooLarge: path bytes: total limit: limit]
     (self readFiles: mine of: folder in: root scan: scan) match: [
-      Result ok: contents -> self parseSkill: folder files: contents;
+      Result ok: contents -> [
+        // A file may have grown since the scan.
+        read := contents values inject: 0 into: [:sum :f | sum + f content size]
+        read > limit
+          ifTrue: [self tooLarge: path bytes: read limit: limit]
+          ifFalse: [self parseSkill: folder files: contents]
+      ] value;
       Result error: errs -> Result error: errs
     ]
+
+  class tooLarge: path :: String
+      bytes: bytes :: Integer
+      limit: limit :: Integer -> Result(Dictionary | Nil, List(LoadError)) =>
+    self
+      skillError: path
+      kind: #too_large
+      message: "the skill folder holds {bytes} bytes; the limit is {limit}"
 
   class skillError: path :: String
       kind: kind :: Symbol
