@@ -11,6 +11,13 @@ TestCase subclass: FactoryLoaderTest
       Result error: errs -> errs
     ]
 
+  symlinkedErrors =>
+    root := SymlinkedTree buildAt: "_build/ofs_symlinked/loader"
+    (FactoryLoader load: root) match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs
+    ]
+
   testLoadsOneOfEachResource =>
     self
       assert: (self tree resources collect: [:r | r kind])
@@ -35,13 +42,13 @@ TestCase subclass: FactoryLoaderTest
       equals: #("workers/coder/worker.md", "workers/foreman/worker.md")
 
   testSymlinksAreReportedNotFollowed =>
-    errs := self errors: "symlinked"
+    errs := self symlinkedErrors
     self
       assert: ((errs select: [:e | e kind =:= #symlink]) collect: [:e | e path])
       equals: #("runners", "workers/linked/worker.md")
 
   testSymlinkedDirectoryNotEntered =>
-    errs := self errors: "symlinked"
+    errs := self symlinkedErrors
     self assert: (errs select: [:e | e path startsWith: "runners/"]) size equals: 0
 
   testMissingClosingFence =>
@@ -84,7 +91,7 @@ TestCase subclass: FactoryLoaderTest
     self assert: (errs collect: [:e | e kind]) equals: #(#unreadable)
 
   testSymlinkOutsideResourcePathsIsIgnored =>
-    errs := self errors: "symlinked"
+    errs := self symlinkedErrors
     self assert: (errs select: [:e | e path startsWith: "node_modules"]) size equals: 0
     self assert: (errs select: [:e | e path =:= "webhooks_link.yaml"]) size equals: 0
 

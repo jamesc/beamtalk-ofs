@@ -1,0 +1,26 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SymlinkedTree — builds a factory tree full of symlinks for a test.
+///
+/// The links are made here rather than committed: the compiler refuses a git
+/// dependency whose checkout holds a link it cannot follow.
+Object subclass: SymlinkedTree
+
+  /// Replace `root` with the tree, and answer `root`.
+  class buildAt: root :: String -> String =>
+    File deleteAll: root
+    #("node_modules", "realdir", "workers/real", "workers/linked")
+      do: [:dir | (File mkdirAll: "{root}/{dir}") unwrap]
+    (File writeAll: "{root}/factory.yaml" contents: "name: s\n") unwrap
+    (File writeAll: "{root}/realdir/linux.yaml" contents: "os: linux\n") unwrap
+    (File writeAll: "{root}/workers/real/worker.md" contents: "---\nname: real\n---\nhi\n") unwrap
+    self link: "{root}/runners" to: "realdir"
+    self link: "{root}/webhooks_link.yaml" to: "factory.yaml"
+    self link: "{root}/node_modules/pkg" to: "../factory.yaml"
+    self link: "{root}/workers/linked/worker.md" to: "../../factory.yaml"
+    root
+
+  class link: path :: String to: target :: String -> Nil =>
+    (Erlang file make_symlink: target with: path) unwrap
+    nil
