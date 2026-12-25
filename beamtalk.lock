@@ -3,9 +3,11 @@
 
 [[package]]
 name = "yaml"
-url = "https://github.com/jamesc/beamtalk-yaml"
-reference = "rev:a9c6fc1de94115e8b37ca2b1699d9816943cda3e"
-sha = "a9c6fc1de94115e8b37ca2b1699d9816943cda3e"
+version = "0.3.0"
+registry = "https://github.com/jamesc/beamtalk-registry"
+url = "https://github.com/jamesc/beamtalk-yaml.git"
+reference = "tag:v0.3.0"
+sha = "67c60a77d03ca6a72e4b82549c62255fea7fdb28"
 
 [[native_package]]
 name = "yamerl"
