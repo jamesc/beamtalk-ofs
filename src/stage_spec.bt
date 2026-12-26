@@ -5,7 +5,8 @@
 ///
 /// A leaf has `prompt` (its text) or `promptFile` (a path from the factory
 /// root); a nested scope has `scope`. Exactly one of the three is set. `gates`
-/// is in the order of the file, which is the order they run in.
+/// is in the order of the file, which is the order they run in. `exitChecks` is
+/// from `x-beamtalk`, see `BeamtalkExtension`.
 Value subclass: StageSpec
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -18,11 +19,22 @@ Value subclass: StageSpec
   field: scope :: ScopeSpec | Nil = nil
   field: gates :: List(GateSpec) = #()
   field: to :: List(EdgeSpec) = #()
+  field: exitChecks :: List(ExitCheck) = #()
 
   class fields -> List(String) =>
     #(
-      "displayName", "description", "worker", "extends", "inputs", "outputs", "prompt", "gates",
-      "to", "start", "stages"
+      "displayName",
+      "description",
+      "worker",
+      "extends",
+      "inputs",
+      "outputs",
+      "prompt",
+      "gates",
+      "to",
+      "start",
+      "stages",
+      BeamtalkExtension key
     ) ++ ScopeSpec extensionFields
 
   class check: node :: SpecNode -> List(ValidationError) =>
@@ -40,7 +52,8 @@ Value subclass: StageSpec
         n at: "prompt" check: [:v | self checkPrompt: v],
         n at: "gates" check: [:v | GateSpec checkMap: v],
         n at: "to" check: [:v | EdgeSpec checkEdges: v],
-        ScopeSpec checkGraph: n
+        ScopeSpec checkGraph: n,
+        BeamtalkExtension checkIn: n at: #stage
       ) flatten
     ]
 
@@ -89,7 +102,8 @@ Value subclass: StageSpec
       #promptFile => (SpecNode isMapping: prompt value) ifTrue: [prompt get: "file"] ifFalse: [nil],
       #scope => (n has: "stages") ifTrue: [ScopeSpec from: n] ifFalse: [nil],
       #gates => (n build: "gates" with: [:g | self gatesFrom: g]) ifNil: [#()],
-      #to => EdgeSpec listFrom: (n child: "to")
+      #to => EdgeSpec listFrom: (n child: "to"),
+      #exitChecks => BeamtalkExtension exitChecksIn: n
     }
 
   class gatesFrom: n :: SpecNode -> List(GateSpec) =>

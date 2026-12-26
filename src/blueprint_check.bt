@@ -53,7 +53,22 @@ Object subclass: BlueprintCheck
     file := (SpecNode isMapping: prompt value)
       ifTrue: [self checkPromptFile: (prompt child: "file") in: ctx]
       ifFalse: [#()]
-    (ctx workerRef: (stage child: "worker")) ++ file
+    (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkExitChecks: stage in: ctx)
+
+  /// The repository that a check runs in is one of the factory.
+  class checkExitChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    names := ctx factory repositories collect: [:r | r name]
+    (BeamtalkExtension exitCheckNodesIn: stage) flatMap: [:n |
+      n
+        at: "in"
+        check: [:v |
+          (names includes: v value)
+            ifTrue: [#()]
+            ifFalse: [
+              v fail: #unknown_reference message: "factory.yaml has no repository with this name"
+            ]
+        ]
+    ]
 
   class checkPromptFile: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     (ctx prompts at: n value) match: [
