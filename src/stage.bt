@@ -10,7 +10,8 @@
 /// the blueprint names one.
 ///
 /// `gates` and `to` are in the file's order; gates run in that order. So are
-/// `exitChecks`, which have to pass before the stage's gates and edges come.
+/// `exitChecks`, commands that have to pass before the stage's gates and edges come.
+/// After them comes `pullRequestCheck`, if there is one: the pull request has to be green.
 Value subclass: Stage
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -24,3 +25,4 @@ Value subclass: Stage
   field: gates :: List(GateSpec) = #()
   field: to :: List(EdgeSpec) = #()
   field: exitChecks :: List(ExitCheck) = #()
+  field: pullRequestCheck :: PullRequestCheck | Nil = nil
