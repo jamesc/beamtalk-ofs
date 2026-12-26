@@ -40,6 +40,12 @@ The exit status is 0 for a valid factory, 1 for one with failures and 2 for a
 wrong use. The failures are on standard output; `beamtalk`'s build progress is
 on standard error.
 
+`ofs` has no network, so for an [import](#importing-skills) it checks the file
+under `imports/` but not what is in the repository: whether it can be fetched,
+has the skills that are named, and whether those are valid. A `note:` line on
+standard error says so for each import and does not change the exit status. The
+runtime checks the rest when it loads the factory.
+
 What it checks is described below: that every file parses (Loading), that each
 follows the spec's field rules (Validating), and the rules across files, such as
 references to workers, runners and stages that exist and exactly one foreman
@@ -115,7 +121,8 @@ The parsing is the [`yaml`](https://github.com/jamesc/beamtalk-yaml) package's.
 
 A skill is a folder with a `SKILL.md`: `skills/<name>/` for every worker,
 `workers/<worker>/skills/<name>/` for one. Each resolved `Worker` lists the
-`skills` it sees, by name, its own winning over a shared one of the same name.
+`skills` it sees, by name, its own winning over a shared one of the same name
+([imported skills](#importing-skills) come after both).
 A `Skill` has its frontmatter, its body and `files`: every file of the folder
 with its bytes and whether it is executable.
 
@@ -136,6 +143,59 @@ Where the rules come from:
 | `name` is the folder's name, so a clash is by that name | Agent Skills |
 | Frontmatter fields that Agent Skills does not define are kept, not rejected | `ofs`: it does not say |
 | The size limit, and no symlinks | `ofs` |
+
+### Importing skills
+
+`imports/<alias>.yaml` takes skills from another repository (Open Factory Spec
+§4.1):
+
+```yaml
+source: acme/skills@4b825dc642cb6eb9a060e54bf8d69288fbee4904
+skills:
+  include: [draft-adr, "review-*"]
+  exclude: [review-old]
+```
+
+`ofs` does not fetch. A runtime asks what a tree needs, fetches it, and hands over
+one directory for each import, or the reason why there is none:
+
+```beamtalk
+tree := FactoryLoader read: "path/to/factory"
+answers := (SkillImports neededBy: tree)
+  inject: #{}
+  into: [:acc :i |
+    acc at: i alias put: (ImportSource root: "path/to/checkouts/{i commit}" skipped: #())
+  ]
+FactoryResolver resolve: (SkillImports add: answers to: tree)
+```
+
+- `source` must name a full commit, 40 lowercase hexadecimal digits. A tag, a
+  branch or no ref is an `#unsupported` error: the skills could change without an
+  edit in the factory. The mapping form (`owner`, `repo`, `codeForge`, `ref`)
+  works too.
+- The skills of a repository are the folders `skills/<name>/` with a `SKILL.md`,
+  in the directory that `path` gives or else the root. An entry of `include` or
+  `exclude` is a name (`draft-adr`) or a path from that directory
+  (`skills/draft-adr`), with `*`, `**`, `?` and `[...]` as patterns. An entry that
+  matches no skill is an error, in `exclude` too, and so is an import that ends up
+  with none.
+- An imported skill follows the same rules as the factory's own: valid
+  frontmatter, the size limit, no symlinks. Only the skills that are taken are
+  checked. In errors and in `Skill folder` its path starts with `@<alias>/`.
+- Every worker sees the imported skills. Where names clash, the nearest wins: a
+  worker's own skill over one of the factory's `skills/`, and that over an imported
+  one. Two imports that bring the same name are an error, since neither is nearer;
+  leave it out of one with `exclude`.
+- An import whose files the runtime does not have is a `#not_fetched` error, so a
+  factory never resolves without the skills it asks for. `FactoryResolver load:`
+  gives that error for every import.
+- `ImportSource skipped` lists the symlinks and submodules that a runtime did not
+  write out. One inside a skill that is taken is an error.
+- Two files `imports/<alias>.yaml` and `.yml`, and the aliases `warp` and `team`,
+  are errors.
+
+Which skill wins between a worker's own and the factory's is in the spec; that
+imports come last, and that two of them must not clash, is a choice of `ofs`.
 
 ## Validating the files
 
@@ -183,15 +243,15 @@ These are valid in the spec but are `#unsupported` errors here:
 | `hooks` | an empty list |
 | macOS and Windows runners | |
 | `extends`, anywhere | |
-| `imports/<alias>.yaml` or `.yml` | |
+| in `imports/<alias>.yaml`: a `source` without a full commit, `bundles`, and every kind but `skills` | [skills of a pinned commit](#importing-skills) |
 | overrides of imported components, `<dir>/@<alias>/<name>` | |
 | `<alias>/<name>` and `warp/...` references to workers and runners | |
 | model routers, `model: router:<alias>/<name>` | |
 
-`ofs` rejects them because it cannot yet carry them out: it has no way to fetch
-imported components or to run hooks, no network policy to apply, and Linux
-runners only. Accepting one silently would let a factory seem to be set up in a
-way it is not.
+`ofs` rejects them because it cannot yet carry them out: it can take only skills
+from another repository, it cannot run hooks, it has no network policy to apply,
+and it knows Linux runners only. Accepting one silently would let a factory seem
+to be set up in a way it is not.
 
 What sits inside a rejected `hooks`, `networkPolicy` or `extends`, and the fields
 that customise an extended blueprint or worker (`params`, `staffing`, ...), is

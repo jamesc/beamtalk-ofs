@@ -1,0 +1,253 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Skills imported from directories that stand for fetched repositories.
+TestCase subclass: SkillImportsTest
+
+  commit => "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+  write: files to: name =>
+    root := "_build/ofs_imports/{name}"
+    File deleteAll: root
+    (File mkdirAll: root) unwrap
+    files keysAndValuesDo: [:path :text |
+      parts := path splitOn: "/"
+      (File mkdirAll: "{root}/{(parts take: parts size - 1) join: "/"}") unwrap
+      (File writeAll: "{root}/{path}" contents: text) unwrap
+    ]
+    root
+
+  skill: name about: about =>
+    "---\nname: {name}\ndescription: {about}\n---\nDo {about}.\n"
+
+  /// A factory with a foreman `f`, a worker `w` and `files`.
+  factory: files =>
+    self
+      write: (#{
+        "factory.yaml" => "schemaVersion: 0.2.0\nname: n\nrepositories: [\{owner: o, name: r}]\nworkerDefaults: \{model: m}\n",
+        "workers/f/worker.md" => "---\nworkerRole: foreman\n---\n",
+        "workers/w/worker.md" => "---\n---\n"
+      } merge: files
+      )
+      to: "factory"
+
+  import: skills => "source: acme/skills@{self commit}\nskills: {skills}\n"
+
+  /// A repository with skills `a`, `b` and `c-one`, and one that is no good.
+  source =>
+    ImportSource
+      root: (self
+        write: #{
+          "README.md" => "x",
+          "factory.yaml" => "not: [read",
+          "skills/README.md" => "x",
+          "skills/notes/x.md" => "no skill",
+          "skills/a/SKILL.md" => self skill: "a" about: "imported a",
+          "skills/a/scripts/run.sh" => "echo hi\n",
+          "skills/b/SKILL.md" => self skill: "b" about: "imported b",
+          "skills/c-one/SKILL.md" => self skill: "c-one" about: "imported c",
+          "skills/broken/SKILL.md" => "no fence",
+          "shared/x/skills/deep/SKILL.md" => self skill: "deep" about: "imported deep"
+        }
+        to: "source"
+      )
+      skipped: #()
+
+  resolve: files with: answers =>
+    tree := FactoryLoader read: (self factory: files)
+    FactoryResolver resolve: (SkillImports add: answers to: tree)
+
+  /// `name about folder` for each skill of a worker.
+  skills: worker in: result =>
+    (result unwrap worker: worker) skills collect: [:s | "{s name} | {s description} | {s folder}"]
+
+  errors: result =>
+    result match: [
+      Result ok: _ -> #();
+      Result error: errs -> errs collect: [:e | "{e path} {e field}:{e rule asString}"]
+    ]
+
+  errorsFor: skills =>
+    self errors: (self
+      resolve: #{"imports/dev.yaml" => self import: skills}
+      with: #{"dev" => self source}
+    )
+
+  testTwoSkillsForEveryWorker =>
+    result := self
+      resolve: #{"imports/dev.yaml" => self import: "\{include: [b, a]}"}
+      with: #{"dev" => self source}
+    wanted := #("a | imported a | @dev/skills/a", "b | imported b | @dev/skills/b")
+    self assert: (self skills: "f" in: result) equals: wanted
+    self assert: (self skills: "w" in: result) equals: wanted
+    a := (result unwrap worker: "w") skills first
+    self assert: a files keys sort equals: #("SKILL.md", "scripts/run.sh")
+    self assert: a shared
+
+  testNearestWins =>
+    result := self
+      resolve: #{
+        "imports/dev.yaml" => self import: "\{include: [a, b, c-one]}",
+        "skills/a/SKILL.md" => self skill: "a" about: "factory a",
+        "skills/b/SKILL.md" => self skill: "b" about: "factory b",
+        "workers/w/skills/a/SKILL.md" => self skill: "a" about: "own a"
+      }
+      with: #{"dev" => self source}
+    self
+      assert: (self skills: "w" in: result)
+      equals: #(
+        "a | own a | workers/w/skills/a", "b | factory b | skills/b",
+        "c-one | imported c | @dev/skills/c-one"
+      )
+    self
+      assert: (self skills: "f" in: result)
+      equals: #(
+        "a | factory a | skills/a", "b | factory b | skills/b",
+        "c-one | imported c | @dev/skills/c-one"
+      )
+
+  testPatternsPathAndExclude =>
+    names := [:skills |
+      result := self
+        resolve: #{"imports/dev.yaml" => self import: skills}
+        with: #{"dev" => self source}
+      (result unwrap worker: "w") skills collect: [:s | s name]
+    ]
+    self
+      assert: (names value: "\{include: ['*'], exclude: [broken]}")
+      equals: #("a", "b", "c-one")
+    self
+      assert: (names value: "\{include: [skills/a, 'c-*']}")
+      equals: #("a", "c-one")
+    self
+      assert: (names value: "\{include: ['skills/?']}")
+      equals: #("a", "b")
+    self
+      assert: (names value: "\{include: ['[!a]']}")
+      equals: #("b")
+    self
+      assert: (names value: "\{include: ['skills/**'], exclude: ['skills/b*', a]}")
+      equals: #("c-one")
+    deep := "source: acme/skills@{self commit}\npath: ./shared//x/\nskills: \{include: [deep]}\n"
+    result := self resolve: #{"imports/dev.yaml" => deep} with: #{"dev" => self source}
+    self
+      assert: (self skills: "w" in: result)
+      equals: #("deep | imported deep | @dev/shared/x/skills/deep")
+
+  testWhatIsNotThereIsAnError =>
+    self
+      assert: (self errorsFor: "\{include: [a, gone], exclude: [slip]}")
+      equals: #(
+        "imports/dev.yaml skills.include[1]:unknown_reference",
+        "imports/dev.yaml skills.exclude[0]:unknown_reference"
+      )
+    // A folder without a SKILL.md is no skill.
+    self
+      assert: (self errorsFor: "\{include: [notes]}")
+      equals: #("imports/dev.yaml skills.include[0]:unknown_reference")
+    self
+      assert: (self errorsFor: "\{include: [a], exclude: [a]}")
+      equals: #("imports/dev.yaml skills.exclude:range")
+
+  testTheRulesForSkillsHold =>
+    self
+      assert: (self errorsFor: "\{include: ['*']}")
+      equals: #("@dev/skills/broken/SKILL.md :missing_fence")
+    root := self
+      write: #{"skills/a/SKILL.md" => self skill: "other" about: "d", "skills/a/x" => "0123456789"}
+      to: "small"
+    answers := #{"dev" => ImportSource root: root skipped: #()}
+    files := #{"imports/dev.yaml" => self import: "\{include: [a]}"}
+    self
+      assert: (self errors: (self resolve: files with: answers))
+      equals: #("@dev/skills/a/SKILL.md name:format")
+    limited := SkillImports
+      add: answers
+      to: (FactoryLoader read: (self factory: files))
+      options: #{#maxSkillBytes => 10}
+    self
+      assert: (self errors: (FactoryResolver resolve: limited))
+      equals: #("@dev/skills/a/SKILL.md :too_large")
+
+  testLinksAreErrorsInTheSkillsThatAreTaken =>
+    root := (self source) root
+    SymlinkedTree link: "{root}/skills/a/link" to: "../b/SKILL.md"
+    SymlinkedTree link: "{root}/skills/linked" to: "b"
+    with := [:skipped :skills |
+      self errors: (self
+        resolve: #{"imports/dev.yaml" => self import: skills}
+        with: #{"dev" => ImportSource root: root skipped: skipped}
+      )
+    ]
+    self
+      assert: (with value: #() value: "\{include: [a, linked]}")
+      equals: #("@dev/skills/a/link :symlink", "@dev/skills/linked :symlink")
+    self
+      assert: (with value: #() value: "\{include: [b]}")
+      equals: #()
+    // The same for those that the runtime left out.
+    self
+      assert: (with value: #("skills/b/SKILL.md", "skills/sub") value: "\{include: [b, sub]}")
+      equals: #("@dev/skills/b/SKILL.md :symlink", "@dev/skills/sub :symlink")
+    self
+      assert: ((with value: #("skills") value: "\{include: [b]}") includes: "@dev/skills :symlink")
+
+  testTwoImportsWithOneName =>
+    files := #{
+      "imports/dev.yaml" => self import: "\{include: [a, b]}",
+      "imports/more.yml" => self import: "\{include: [a, c-one]}"
+    }
+    answers := #{"dev" => self source, "more" => self source}
+    result := self resolve: files with: answers
+    self assert: (self errors: result) equals: #("imports/more.yml skills.include:duplicate")
+    apart := files
+      at: "imports/more.yml"
+      put: (self import: "\{include: ['*'], exclude: [a, b, broken]}")
+    self
+      assert: (self skills: "w" in: (self resolve: apart with: answers))
+      equals: #(
+        "a | imported a | @dev/skills/a", "b | imported b | @dev/skills/b",
+        "c-one | imported c | @more/skills/c-one"
+      )
+
+  testWhyTheFilesAreNotThere =>
+    files := #{"imports/dev.yaml" => self import: "\{include: [a]}"}
+    problems := [:answers |
+      (self resolve: files with: answers) match: [
+        Result error: errs -> errs collect: [:e | "{e rule asString} {e message}"];
+        _ -> #()
+      ]
+    ]
+    self
+      assert: (problems value: #{"dev" => "no network"})
+      equals: #("not_fetched no network")
+    self
+      assert: (problems value: #{})
+      equals: #(
+        "not_fetched what is in the repository was not checked, because `ofs` has no network"
+      )
+    gone := #{"dev" => ImportSource root: "_build/ofs_imports/none" skipped: #()}
+    self assert: (problems value: gone) equals: #("not_fetched the fetched files can't be read")
+
+  testWhatARuntimeHasToFetch =>
+    two := "schemaVersion: 0.2.0\nname: n\ncodeForges: [forge]\nrepositories: [\{owner: o, name: r}]\nworkerDefaults: \{model: m}\n"
+    root := self factory: #{
+      "factory.yaml" => two,
+      "imports/dev.yaml" => self import: "\{include: [a]}",
+      "imports/full.yaml" => "source: \{owner: ' g/sub ', repo: s, codeForge: other, ref: {self commit}}\nskills: \{include: [a]}\n",
+      "imports/host.yaml" => "source: 'h.example:g/sub/s@{self commit}'\nskills: \{include: [a]}\n",
+      "imports/loose.yaml" => "source: acme/skills@main\nskills: \{include: [a]}\n"
+    }
+    needed := SkillImports neededBy: (FactoryLoader read: root)
+    self
+      assert: (needed collect: [:i | "{i alias} {i codeForge} {i label}"])
+      equals: #(
+        "dev forge acme/skills@{self commit}",
+        "full other g/sub/s@{self commit}",
+        "host h.example g/sub/s@{self commit}"
+      )
+
+  testTheCommandNotesWhatItCannotCheck =>
+    root := self factory: #{"imports/dev.yaml" => self import: "\{include: [a]}"}
+    self assert: (OfsCheck failures: root) equals: #()
+    self assert: ((OfsCheck problems: root) collect: [:e | e rule]) equals: #(#not_fetched)

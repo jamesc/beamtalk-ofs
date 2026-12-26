@@ -24,7 +24,7 @@ unsupported/automations/shared/automation.md	valid	extends:unsupported	extends i
 unsupported/automations/warp-worker/automation.md	valid	worker:unsupported	Warp-hosted components are rejected
 unsupported/benchmarks/hosted/suite.yaml	valid	worker:unsupported	Warp-hosted components are rejected
 unsupported/factory.yaml	valid	hooks:unsupported; networkPolicy:unsupported; extends:unsupported; workerDefaults.hooks:unsupported; blueprint.extends:unsupported	hooks, networkPolicy and extends are rejected for now
-unsupported/imports/platform.yaml	valid	source:unsupported	Git imports are rejected for now
+unsupported/imports/platform.yaml	valid	source:unsupported; workers:unsupported	Only skills of a pinned commit can be imported
 unsupported/runners/mac.yaml	valid	platform.os:unsupported	macOS runners are rejected for now
 unsupported/runners/shared.yaml	valid	extends:unsupported	extends is rejected for now
 unsupported/runners/windows.yaml	valid	platform.os:unsupported	Windows runners are rejected for now
@@ -46,7 +46,7 @@ broken/automations/none/automation.md	invalid	triggers:required	-
 broken/benchmarks/bad/suite.yaml	invalid	scopeMode:exclusive; scopeMode:enum; configurations[0].workers[0]:required; configurations[0].workers[1].harness:exclusive; configurations[0].workers[1].harness.reasoningLevel:unknown_field; tasks[1]:duplicate	-
 broken/benchmarks/bad/tasks/t.yaml	invalid	successCriteria:required; tags[0]:type; startingRepoRefs[0]:format; startingRepoRefs[1].repo:format; startingRepoRefs[1].ref:format	-
 broken/factory.yaml	invalid	colour:unknown_field; name:required; agentDefaults:exclusive; schemaVersion:enum; repositories[0].name:required; repositories[1].deferred:type; repositories[2].deferred:type; repositories[2]:duplicate; secrets[1]:duplicate; mcpServers.both.url:exclusive; mcpServers["my.server"].url:format; mcpServers.neither:required; mcpServers.stray.args:exclusive; cloudProviders.gcp.workloadIdentityFederationPoolId:required; cloudProviders.gcp.workloadIdentityFederationProviderId:required; cloudProviders.gcp.projectNumber:type; integrations[1].type:type; workerDefaults.harness:exclusive; workerDefaults.harness.model:required; scorerDefaults.harness:unknown_field	-
-broken/imports/bad.yaml	invalid	stages:unknown_field; source:unsupported; source.owner:format; source.ref:format; path:format; bundles[0]:format; workers.include:range; routers.include[0]:format	-
+broken/imports/bad.yaml	invalid	stages:unknown_field; source.owner:format; source.ref:format; path:format; bundles:unsupported; bundles[0]:format; workers:unsupported; workers.include:range; routers:unsupported; routers.include[0]:format	-
 broken/runners/bad.yaml	invalid	os:unknown_field; platform.linux:required; platform.mac:exclusive; instanceShape.vcpus:range; instanceShape.memoryGb:type; capabilities.computerUse:type; platform.arch:enum	-
 broken/runners/none.yaml	invalid	platform:required	-
 broken/runners/other-os.yaml	invalid	platform.os:enum	-

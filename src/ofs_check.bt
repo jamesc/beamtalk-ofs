@@ -11,10 +11,18 @@
 /// relative to the factory root and `path` is the field within it. The exit
 /// status is 0 for a valid factory, 1 for one with failures and 2 for a wrong
 /// use of the command.
+///
+/// It has no network, so what an import takes from its repository is not
+/// checked. A line on standard error says so for each import, and that is no
+/// failure.
 Object subclass: OfsCheck
 
   /// The failures of the factory rooted at `root`, empty when it is valid.
   class failures: root :: String -> List(LoadError | ValidationError) =>
+    (self problems: root) reject: [:e | e rule =:= #not_fetched]
+
+  /// As `failures:`, and `#not_fetched` for each import.
+  class problems: root :: String -> List(LoadError | ValidationError) =>
     (FactoryResolver load: root) match: [
       Result ok: _ -> #();
       Result error: errors -> errors
@@ -45,7 +53,10 @@ Object subclass: OfsCheck
     // Nightly 4371f4a passes a Binary here, which interpolates with quotes into
     // the paths of the files (fixed in beamtalk#6834). `asStringUnchecked` can
     // go once CI installs a nightly newer than 4371f4a.
-    failures := self failures: args first asStringUnchecked
+    problems := self problems: args first asStringUnchecked
+    open := problems select: [:e | e rule =:= #not_fetched]
+    open do: [:e | Console errorLine: "note: {e path}: {self detail: e}"]
+    failures := problems reject: [:e | e rule =:= #not_fetched]
     failures do: [:f |
       Console printLine: (self line: f)
       Console printLine: "    {self detail: f}"

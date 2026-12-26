@@ -1,0 +1,15 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// What a runtime has for an import: its files, or why it doesn't have them.
+type ImportAnswer = ImportSource | String
+
+/// ImportSource — the files of an imported repository, as a runtime fetched them.
+///
+/// `root` is a directory with the repository's files at the pinned commit.
+/// `skipped` has the paths within it that the runtime left out, such as symbolic
+/// links and submodules. A skill that has one of them is an error, as if the
+/// link were there.
+Value subclass: ImportSource
+  field: root :: String = ""
+  field: skipped :: List(String) = #()

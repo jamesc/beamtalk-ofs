@@ -7,6 +7,7 @@ factory.yaml:extends: unsupported
 factory.yaml:workerDefaults.hooks: unsupported
 factory.yaml:blueprint.extends: unsupported
 imports/platform.yaml:source: unsupported
+imports/platform.yaml:workers: unsupported
 runners/mac.yaml:platform.os: unsupported
 runners/shared.yaml:extends: unsupported
 runners/windows.yaml:platform.os: unsupported

@@ -12,7 +12,7 @@ webhook	ok	{"secretName": "S"}
 scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5}
 benchmark-suite	ok	{"name": "n", "worker": "w"}
 benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s"}
-import	source:unsupported	{"source": "acme/shared"}
+import	source:unsupported; skills:unsupported	{"source": "acme/shared"}
 factory	ok	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "x-extra": {"any": [1]}}
 worker	ok	{"x-extra": {"any": [1]}}
 automation	ok	{"triggers": [{"provider": "linear", "event": "e"}], "x-extra": {"any": [1]}}
@@ -21,7 +21,7 @@ webhook	ok	{"secretName": "S", "x-extra": {"any": [1]}}
 scorer	ok	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "x-extra": {"any": [1]}}
 benchmark-suite	ok	{"name": "n", "worker": "w", "x-extra": {"any": [1]}}
 benchmark-task	ok	{"title": "t", "prompt": "p", "successCriteria": "s", "x-extra": {"any": [1]}}
-import	source:unsupported	{"source": "acme/shared", "x-extra": {"any": [1]}}
+import	source:unsupported; skills:unsupported	{"source": "acme/shared", "x-extra": {"any": [1]}}
 factory	colour:unknown_field	{"schemaVersion": "0.2.0", "name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}, "colour": "red"}
 worker	colour:unknown_field	{"colour": "red"}
 automation	colour:unknown_field	{"triggers": [{"provider": "linear", "event": "e"}], "colour": "red"}
@@ -30,7 +30,7 @@ webhook	colour:unknown_field	{"secretName": "S", "colour": "red"}
 scorer	colour:unknown_field	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}], "passingScore": 0.5, "colour": "red"}
 benchmark-suite	colour:unknown_field	{"name": "n", "worker": "w", "colour": "red"}
 benchmark-task	colour:unknown_field	{"title": "t", "prompt": "p", "successCriteria": "s", "colour": "red"}
-import	source:unsupported; colour:unknown_field	{"source": "acme/shared", "colour": "red"}
+import	colour:unknown_field; source:unsupported; skills:unsupported	{"source": "acme/shared", "colour": "red"}
 factory	schemaVersion:required	{"name": "n", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
 factory	name:required	{"schemaVersion": "0.2.0", "repositories": [{"owner": "o", "name": "r"}], "workerDefaults": {}}
 factory	repositories:required	{"schemaVersion": "0.2.0", "name": "n", "workerDefaults": {}}
@@ -560,49 +560,49 @@ benchmark-task	startingRepoRefs[0].codeForge:type	{"title": "t", "prompt": "p", 
 benchmark-task	startingRepoRefs[0].owner:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a//b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
 benchmark-task	startingRepoRefs[0].repo:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "a/b", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
 benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "main"}]}
-import	source:required; source:unsupported	{}
-import	source:unsupported; source:type	{"source": 3}
-import	source:unsupported; source:format	{"source": "shared"}
-import	source:unsupported; source:format	{"source": "acme/shared@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
-import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": null, "ref": null}}
-import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": "g", "ref": "main"}}
-import	source:unsupported; source.colour:unknown_field	{"source": {"owner": "a/b", "repo": "r", "colour": 1}}
-import	source:unsupported; source.owner:required	{"source": {"repo": "r"}}
-import	source:unsupported; source.repo:required	{"source": {"owner": "o"}}
-import	source:unsupported; source.owner:format	{"source": {"owner": "a@b", "repo": "r"}}
-import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": "a/b"}}
-import	source:unsupported; source.codeForge:type	{"source": {"owner": "a/b", "repo": "r", "codeForge": ""}}
-import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "a b"}}
-import	source:unsupported; source.ref:type	{"source": {"owner": "a/b", "repo": "r", "ref": 1}}
-import	source:unsupported	{"source": "acme/shared", "path": "x/y"}
-import	source:unsupported; path:format	{"source": "acme/shared", "path": "../x"}
-import	source:unsupported; path:type	{"source": "acme/shared", "path": null}
-import	source:unsupported	{"source": "acme/shared", "bundles": ["b"]}
-import	source:unsupported; bundles:range	{"source": "acme/shared", "bundles": []}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a b"]}
-import	source:unsupported; bundles[1]:duplicate	{"source": "acme/shared", "bundles": ["a", "a"]}
-import	source:unsupported	{"source": "acme/shared", "blueprints": {"include": ["a"], "exclude": []}}
-import	source:unsupported; blueprints.include:required	{"source": "acme/shared", "blueprints": {}}
-import	source:unsupported	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": []}}
-import	source:unsupported; workers.include:required	{"source": "acme/shared", "workers": {}}
-import	source:unsupported	{"source": "acme/shared", "settings": {"include": ["a"], "exclude": []}}
-import	source:unsupported; settings.include:required	{"source": "acme/shared", "settings": {}}
-import	source:unsupported	{"source": "acme/shared", "runners": {"include": ["a"], "exclude": []}}
-import	source:unsupported; runners.include:required	{"source": "acme/shared", "runners": {}}
-import	source:unsupported	{"source": "acme/shared", "automations": {"include": ["a"], "exclude": []}}
-import	source:unsupported; automations.include:required	{"source": "acme/shared", "automations": {}}
-import	source:unsupported	{"source": "acme/shared", "scorers": {"include": ["a"], "exclude": []}}
-import	source:unsupported; scorers.include:required	{"source": "acme/shared", "scorers": {}}
-import	source:unsupported	{"source": "acme/shared", "routers": {"include": ["a"], "exclude": []}}
-import	source:unsupported; routers.include:required	{"source": "acme/shared", "routers": {}}
+import	source:required; skills:unsupported	{}
+import	source:type; skills:unsupported	{"source": 3}
+import	source:format; skills:unsupported	{"source": "shared"}
+import	source:format; skills:unsupported	{"source": "acme/shared@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+import	source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": null, "ref": null}}
+import	source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": "g", "ref": "main"}}
+import	source.colour:unknown_field; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "colour": 1}}
+import	source.owner:required; source.ref:unsupported; skills:unsupported	{"source": {"repo": "r"}}
+import	source.repo:required; source.ref:unsupported; skills:unsupported	{"source": {"owner": "o"}}
+import	source.owner:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a@b", "repo": "r"}}
+import	source.repo:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "a/b"}}
+import	source.codeForge:type; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "codeForge": ""}}
+import	source.ref:format; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "a b"}}
+import	source.ref:type; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": 1}}
+import	source:unsupported; skills:unsupported	{"source": "acme/shared", "path": "x/y"}
+import	source:unsupported; path:format; skills:unsupported	{"source": "acme/shared", "path": "../x"}
+import	source:unsupported; path:type; skills:unsupported	{"source": "acme/shared", "path": null}
+import	source:unsupported; bundles:unsupported	{"source": "acme/shared", "bundles": ["b"]}
+import	source:unsupported; bundles:unsupported; bundles:range	{"source": "acme/shared", "bundles": []}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a b"]}
+import	source:unsupported; bundles:unsupported; bundles[1]:duplicate	{"source": "acme/shared", "bundles": ["a", "a"]}
+import	source:unsupported; blueprints:unsupported	{"source": "acme/shared", "blueprints": {"include": ["a"], "exclude": []}}
+import	source:unsupported; blueprints:unsupported; blueprints.include:required	{"source": "acme/shared", "blueprints": {}}
+import	source:unsupported; workers:unsupported	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": []}}
+import	source:unsupported; workers:unsupported; workers.include:required	{"source": "acme/shared", "workers": {}}
+import	source:unsupported; settings:unsupported	{"source": "acme/shared", "settings": {"include": ["a"], "exclude": []}}
+import	source:unsupported; settings:unsupported; settings.include:required	{"source": "acme/shared", "settings": {}}
+import	source:unsupported; runners:unsupported	{"source": "acme/shared", "runners": {"include": ["a"], "exclude": []}}
+import	source:unsupported; runners:unsupported; runners.include:required	{"source": "acme/shared", "runners": {}}
+import	source:unsupported; automations:unsupported	{"source": "acme/shared", "automations": {"include": ["a"], "exclude": []}}
+import	source:unsupported; automations:unsupported; automations.include:required	{"source": "acme/shared", "automations": {}}
+import	source:unsupported; scorers:unsupported	{"source": "acme/shared", "scorers": {"include": ["a"], "exclude": []}}
+import	source:unsupported; scorers:unsupported; scorers.include:required	{"source": "acme/shared", "scorers": {}}
+import	source:unsupported; routers:unsupported	{"source": "acme/shared", "routers": {"include": ["a"], "exclude": []}}
+import	source:unsupported; routers:unsupported; routers.include:required	{"source": "acme/shared", "routers": {}}
 import	source:unsupported	{"source": "acme/shared", "skills": {"include": ["a"], "exclude": []}}
 import	source:unsupported; skills.include:required	{"source": "acme/shared", "skills": {}}
-import	source:unsupported; workers:type	{"source": "acme/shared", "workers": ["a"]}
-import	source:unsupported; workers.colour:unknown_field	{"source": "acme/shared", "workers": {"include": ["a"], "colour": 1}}
-import	source:unsupported; workers.include:range	{"source": "acme/shared", "workers": {"include": []}}
-import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a/b"]}}
-import	source:unsupported; workers.exclude[0]:format	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": ["a:b"]}}
-import	source:unsupported; workers.exclude:type	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": "b"}}
+import	source:unsupported; workers:unsupported; workers:type	{"source": "acme/shared", "workers": ["a"]}
+import	source:unsupported; workers:unsupported; workers.colour:unknown_field	{"source": "acme/shared", "workers": {"include": ["a"], "colour": 1}}
+import	source:unsupported; workers:unsupported; workers.include:range	{"source": "acme/shared", "workers": {"include": []}}
+import	source:unsupported; workers:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a/b"]}}
+import	source:unsupported; workers:unsupported; workers.exclude[0]:format	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": ["a:b"]}}
+import	source:unsupported; workers:unsupported; workers.exclude:type	{"source": "acme/shared", "workers": {"include": ["a"], "exclude": "b"}}
 import	source:unsupported	{"source": "acme/shared", "skills": {"include": ["a/*"]}}
 import	source:unsupported; skills.include[0]:type	{"source": "acme/shared", "skills": {"include": [" "]}}
 benchmark-suite	correctnessScorer.runner:type	{"name": "n", "worker": "w", "correctnessScorer": {"runner": " "}}
@@ -614,44 +614,44 @@ factory	cloudProviders.gcp.serviceAccountEmail:type	{"schemaVersion": "0.2.0", "
 scorer	labels[2].score:range	{"name": "n", "workers": ["w"], "labels": [{"value": "a", "score": 1}, {"value": "b", "score": 0}, {"value": "c", "score": -0.5}], "passingScore": 0.5}
 runner	platform.os:unsupported; platform.mac.version:type	{"platform": {"os": "macos", "mac": {"version": " "}}}
 benchmark-suite	configurations[0].workers[0].model:type	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "w", "model": " "}]}]}
-import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
-import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}
-import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "-x"}}
-import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": "a:b"}}
-import	source:unsupported; source.ref:format	{"source": {"owner": "a/b", "repo": "r", "ref": " "}}
-import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": " v1 "}}
-import	source:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}}
-import	source:unsupported; source.owner:format	{"source": {"owner": " ", "repo": "r"}}
-import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": " "}}
-import	source:unsupported; source.owner:format	{"source": {"owner": "a:b", "repo": "r"}}
-import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": "a:b"}}
-import	source:unsupported; source.repo:format	{"source": {"owner": "a/b", "repo": "a@b"}}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["."]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": [".."]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a/b"]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a:b"]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a*"]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a?"]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["[a]"]}
-import	source:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": [""]}
-import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": [" "]}}
-import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["."]}}
-import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": [".."]}}
-import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a:b"]}}
-import	source:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a\\b"]}}
-import	source:unsupported	{"source": "acme/shared", "workers": {"include": ["...", "a b"]}}
-import	source:unsupported; path:format	{"source": "acme/shared", "path": "/x"}
-import	source:unsupported; path:format	{"source": "acme/shared", "path": "a\\b"}
-import	source:unsupported; path:format	{"source": "acme/shared", "path": "a:b"}
-import	source:unsupported; path:format	{"source": "acme/shared", "path": ""}
-import	source:unsupported; path:format	{"source": "acme/shared", "path": "x/.."}
-import	source:unsupported	{"source": "acme/shared@v1"}
-import	source:unsupported	{"source": "h:acme/shared"}
-import	source:unsupported	{"source": "a/b/c"}
-import	source:unsupported; source:format	{"source": "acme/shared@"}
-import	source:unsupported; source:format	{"source": "a:b:c/d"}
-import	source:unsupported; source:format	{"source": "/shared"}
-import	source:unsupported; source:format	{"source": "acme/"}
+import	source.ref:format; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+import	source.ref:format; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": " aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "}}
+import	source.ref:format; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "-x"}}
+import	source.ref:format; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "a:b"}}
+import	source.ref:format; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": " "}}
+import	source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": " v1 "}}
+import	skills:unsupported	{"source": {"owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}}
+import	source.owner:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": " ", "repo": "r"}}
+import	source.repo:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": " "}}
+import	source.owner:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a:b", "repo": "r"}}
+import	source.repo:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "a:b"}}
+import	source.repo:format; source.ref:unsupported; skills:unsupported	{"source": {"owner": "a/b", "repo": "a@b"}}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["."]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": [".."]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a/b"]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a:b"]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a*"]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["a?"]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": ["[a]"]}
+import	source:unsupported; bundles:unsupported; bundles[0]:format	{"source": "acme/shared", "bundles": [""]}
+import	source:unsupported; workers:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": [" "]}}
+import	source:unsupported; workers:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["."]}}
+import	source:unsupported; workers:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": [".."]}}
+import	source:unsupported; workers:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a:b"]}}
+import	source:unsupported; workers:unsupported; workers.include[0]:format	{"source": "acme/shared", "workers": {"include": ["a\\b"]}}
+import	source:unsupported; workers:unsupported	{"source": "acme/shared", "workers": {"include": ["...", "a b"]}}
+import	source:unsupported; path:format; skills:unsupported	{"source": "acme/shared", "path": "/x"}
+import	source:unsupported; path:format; skills:unsupported	{"source": "acme/shared", "path": "a\\b"}
+import	source:unsupported; path:format; skills:unsupported	{"source": "acme/shared", "path": "a:b"}
+import	source:unsupported; path:format; skills:unsupported	{"source": "acme/shared", "path": ""}
+import	source:unsupported; path:format; skills:unsupported	{"source": "acme/shared", "path": "x/.."}
+import	source:unsupported; skills:unsupported	{"source": "acme/shared@v1"}
+import	source:unsupported; skills:unsupported	{"source": "h:acme/shared"}
+import	source:unsupported; skills:unsupported	{"source": "a/b/c"}
+import	source:format; skills:unsupported	{"source": "acme/shared@"}
+import	source:format; skills:unsupported	{"source": "a:b:c/d"}
+import	source:format; skills:unsupported	{"source": "/shared"}
+import	source:format; skills:unsupported	{"source": "acme/"}
 benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"}]}
 benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "b825dc642cb6eb9a060e54bf8d69288fbee4904"}]}
 benchmark-task	startingRepoRefs[0].ref:format	{"title": "t", "prompt": "p", "successCriteria": "s", "startingRepoRefs": [{"codeForge": "g", "owner": "a/b", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee49040"}]}
@@ -698,3 +698,11 @@ scorer	runner:unsupported	{"name": "n", "workers": ["w"], "labels": [{"value": "
 benchmark-suite	worker:unsupported	{"name": "n", "worker": "acme/w"}
 benchmark-suite	correctnessScorer.runner:unsupported	{"name": "n", "worker": "w", "correctnessScorer": {"runner": "acme/linux"}}
 benchmark-suite	configurations[0].workers[0].worker:unsupported	{"name": "n", "worker": "w", "configurations": [{"name": "c", "workers": [{"worker": "acme/w", "model": "m"}]}]}
+import	ok	{"source": "acme/shared@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a", "skills/b", "c-*"], "exclude": ["c-x"]}}
+import	ok	{"source": "github.com:acme/shared@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "path": "x/y", "skills": {"include": ["*"]}}
+import	ok	{"source": {"owner": "acme", "repo": "shared", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}, "skills": {"include": ["*"]}}
+import	source:unsupported	{"source": "acme/shared@4B825DC642CB6EB9A060E54BF8D69288FBEE4904", "skills": {"include": ["a"]}}
+import	source:unsupported	{"source": "acme/shared@4b825dc642cb", "skills": {"include": ["a"]}}
+import	source.ref:unsupported	{"source": {"owner": "acme", "repo": "shared"}, "skills": {"include": ["a"]}}
+import	workers:unsupported; routers:unsupported	{"source": "acme/shared@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}, "workers": {"include": ["w"]}, "routers": {"include": ["r"]}}
+import	skills:type	{"source": "acme/shared@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": null}

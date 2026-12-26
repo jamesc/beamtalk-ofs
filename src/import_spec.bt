@@ -1,0 +1,63 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ImportSpec — a decoded `imports/<alias>.yaml`: which skills to take from
+/// which commit of another repository.
+///
+/// `codeForge` is as written, a forge's name or the shorthand's host, or that of
+/// `factory.yaml` where the import leaves it out; nil when neither says.
+/// `directory` is the shared-source directory within the repository, with no
+/// empty or `.` segments, and `""` for the root.
+Value subclass: ImportSpec
+  field: path :: String = ""
+  field: alias :: String = ""
+  field: codeForge :: String | Nil = nil
+  field: owner :: String = ""
+  field: repo :: String = ""
+  field: commit :: String = ""
+  field: directory :: String = ""
+  field: include :: List(String) = #()
+  field: exclude :: List(String) = #()
+
+  class from: n :: SpecNode resource: r :: Resource -> ImportSpec =>
+    source := self partsOf: (n child: "source")
+    skills := n child: "skills"
+    ImportSpec new: #{
+      #path => r path,
+      #alias => r name,
+      #codeForge => source at: "codeForge",
+      #owner => source at: "owner",
+      #repo => source at: "repo",
+      #commit => source at: "ref",
+      #directory => self plainDirectory: (n get: "path" ifAbsent: ""),
+      #include => skills get: "include" ifAbsent: #(),
+      #exclude => skills get: "exclude" ifAbsent: #()
+    }
+
+  /// The four parts of a well-formed `source`, trimmed; nil for one that is left
+  /// out. The shorthand is `[<host>:]<owner>/<repo>[@<ref>]`.
+  class partsOf: source :: SpecNode -> Dictionary(String, String | Nil) =>
+    source isText ifFalse: [
+      ^#("codeForge", "owner", "repo", "ref")
+        inject: #{}
+        into: [:acc :k | acc at: k put: ((source get: k) ifNotNil: [:text | text trim])]
+    ]
+    whole := source value splitOn: "@"
+    place := whole first splitOn: ":"
+    segments := place last splitOn: "/"
+    #{
+      "codeForge" => place size > 1 ifTrue: [place first trim] ifFalse: [nil],
+      "owner" => ((segments take: segments size - 1) join: "/") trim,
+      "repo" => segments last trim,
+      "ref" => whole size > 1 ifTrue: [whole last trim] ifFalse: [nil]
+    }
+
+  class plainDirectory: path :: String -> String =>
+    ((path splitOn: "/") reject: [:part | part isEmpty or: [part =:= "."]]) join: "/"
+
+  /// `<owner>/<repo>@<commit>`, for messages.
+  label -> String => "{self.owner}/{self.repo}@{self.commit}"
+
+  /// The directory that holds the skill folders, from the repository's root.
+  skillsDirectory -> String =>
+    self.directory isEmpty ifTrue: ["skills"] ifFalse: ["{self.directory}/skills"]

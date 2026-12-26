@@ -14,6 +14,7 @@ Object subclass: CrossFileCheck
     d := ctx definition
     #(
       self checkFactory: ctx,
+      self checkImports: ctx,
       BlueprintCheck check: ctx,
       self checkForeman: ctx,
       d workers flatMap: [:w | self checkWorker: w in: ctx],
@@ -44,6 +45,97 @@ Object subclass: CrossFileCheck
 
   class needsForge: n :: SpecNode -> List(ValidationError) =>
     n fail: "codeForge" rule: #required message: "needed because `codeForges` lists more than one"
+
+  // --- Imports (§4.1) -------------------------------------------------------------
+
+  /// Each alias once, the code forge where it is needed, and in the repository
+  /// all that the import names. Two imports can't both have a skill of one name.
+  class checkImports: ctx :: CheckContext -> List(ValidationError) =>
+    imports := ctx definition imports
+    imports flatMap: [:i |
+      n := ctx node: i path
+      earlier := imports takeWhile: [:other | other path =/= i path]
+      repeated := (earlier anySatisfy: [:other | other alias =:= i alias])
+        ifTrue: [n fail: #duplicate message: "there is another import file with this name"]
+        ifFalse: [#()]
+      contents := (self contentsOf: i in: ctx) match: [
+        why :: String -> n fail: "source" rule: #not_fetched message: why;
+        folders -> self checkSelectorOf: n for: i among: folders
+      ]
+      clashes := self clashesOf: n for: i with: earlier in: ctx
+      #(repeated, self checkForgeOf: n for: i in: ctx, contents, clashes) flatten
+    ]
+
+  /// The skill folders in the repository of an import, or why they aren't known.
+  class contentsOf: i :: ImportSpec in: ctx :: CheckContext -> List(String) | String =>
+    ctx tree imported
+      at: i alias
+      ifAbsent: ["what is in the repository was not checked, because `ofs` has no network"]
+
+  /// The names of the skills that an import takes, none if they aren't known.
+  class takenBy: i :: ImportSpec in: ctx :: CheckContext -> List(String) =>
+    (self contentsOf: i in: ctx) match: [
+      _ :: String -> #();
+      folders -> (SkillSelector folders: folders of: i) collect: [:f | (f splitOn: "/") last]
+    ]
+
+  class clashesOf: n :: SpecNode
+      for: i :: ImportSpec
+      with: earlier :: List(ImportSpec)
+      in: ctx :: CheckContext -> List(ValidationError) =>
+    others := earlier reject: [:other | other alias =:= i alias]
+    (self takenBy: i in: ctx) flatMap: [:name |
+      other := others detect: [:o | (self takenBy: o in: ctx) includes: name] ifNone: [nil]
+      other isNil
+        ifTrue: [#()]
+        ifFalse: [
+          (n child: "skills")
+            fail: "include"
+            rule: #duplicate
+            message: "the import `{other alias}` has a skill `{name}` too; leave it out of one of them with `exclude`"
+        ]
+    ]
+
+  class checkForgeOf: n :: SpecNode
+      for: i :: ImportSpec
+      in: ctx :: CheckContext -> List(ValidationError) =>
+    (ctx hasFactory and: [ctx factory codeForges size > 1 and: [i codeForge isNil]]) ifFalse: [^#()]
+    source := n child: "source"
+    source isText
+      ifTrue: [
+        source
+          fail: #required
+          message: "needs `<host>:` in front because `codeForges` lists more than one"
+      ]
+      ifFalse: [self needsForge: source]
+
+  /// An entry that matches nothing is an error, in `exclude` too: with a slip of
+  /// the pen there the skill would be taken.
+  class checkSelectorOf: n :: SpecNode
+      for: i :: ImportSpec
+      among: folders :: List(String) -> List(ValidationError) =>
+    skills := n child: "skills"
+    taken := SkillSelector folders: folders of: i
+    unknown := #("include", "exclude") flatMap: [:k |
+      (skills has: k)
+        ifTrue: [
+          (skills child: k) items flatMap: [:entry |
+            (folders anySatisfy: [:f | SkillSelector does: entry value take: f])
+              ifTrue: [#()]
+              ifFalse: [
+                entry
+                  fail: #unknown_reference
+                  message: "no skill in `{i skillsDirectory}/` of the repository matches this"
+              ]
+          ]
+        ]
+        ifFalse: [#()]
+    ]
+    (unknown isEmpty and: [taken isEmpty])
+      ifTrue: [
+        skills fail: "exclude" rule: #range message: "leaves nothing of what `include` takes"
+      ]
+      ifFalse: [unknown]
 
   class checkRunner: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     n at: "runner" check: [:v | ctx runnerRef: v]
