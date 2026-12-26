@@ -65,8 +65,8 @@ TestCase subclass: FactoryResolverTest
         "  stages:", "    s:", "      displayName: S", "      description: a stage",
         "      worker: f", "      inputs: in", "      outputs: out", "      prompt: do s",
         "      gates: \{g: \{when: w, prompt: gp, outputs: go}}", "      to: n",
-        "      x-beamtalk: \{exitChecks: [\{run: just ci, in: r, timeout: 90s}]}", "    n:",
-        "      worker: a", "      start: \{to: t}",
+        "      x-beamtalk: \{exitChecks: [\{run: just ci, in: r, timeout: 90s}, \{pullRequest: green, otherwise: n, timeout: 48h}]}",
+        "    n:", "      worker: a", "      start: \{to: t}",
         "      stages: \{t: \{worker: a, prompt: do t, to: end}}", "      to: end"
       ),
       "workers/a/worker.md" => self yaml: #(
@@ -241,6 +241,7 @@ TestCase subclass: FactoryResolverTest
     self assert: s gates equals: #(GateSpec name: "g" when: "w" prompt: "gp" outputs: "go")
     self assert: s to equals: #(EdgeSpec stage: "n" when: nil)
     self assert: s exitChecks equals: #(ExitCheck run: "just ci" in: "r" timeoutMs: 90000)
+    self assert: s pullRequestCheck equals: (PullRequestCheck otherwise: "n" timeoutMs: 172800000)
     self assertFilled: f blueprint unset: #()
     self assertFilled: (f stage: "n") scope unset: #()
     self assert: (f stage: "n") scope start equals: #(EdgeSpec stage: "t" when: nil)

@@ -55,19 +55,32 @@ Object subclass: BlueprintCheck
       ifFalse: [#()]
     (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkExitChecks: stage in: ctx)
 
-  /// The repository that a check runs in is one of the factory.
+  /// The repository that a check runs in is one of the factory, and the stage that one
+  /// names as the way back is among the stage's own ways on.
   class checkExitChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     names := ctx factory repositories collect: [:r | r name]
+    ways := (EdgeSpec listFrom: (stage child: "to")) collect: [:e | e stage]
     (BeamtalkExtension exitCheckNodesIn: stage) flatMap: [:n |
-      n
-        at: "in"
+      back := n
+        at: "otherwise"
         check: [:v |
-          (names includes: v value)
+          ((ways includes: v value) and: [v value =/= "end"])
             ifTrue: [#()]
             ifFalse: [
-              v fail: #unknown_reference message: "factory.yaml has no repository with this name"
+              v fail: #unknown_reference message: "must be a stage in this stage's own 'to'"
             ]
         ]
+      back
+        ++ (n
+          at: "in"
+          check: [:v |
+            (names includes: v value)
+              ifTrue: [#()]
+              ifFalse: [
+                v fail: #unknown_reference message: "factory.yaml has no repository with this name"
+              ]
+          ]
+        )
     ]
 
   class checkPromptFile: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
