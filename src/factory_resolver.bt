@@ -70,14 +70,20 @@ Object subclass: FactoryResolver
       #skills => self skillsOf: w name in: ctx
     }
 
-  /// The skills a worker sees: its own, and the shared ones whose name it does
-  /// not use itself.
+  /// The skills a worker sees: its own, those of the factory whose name it does
+  /// not use itself, and the imported ones whose name neither uses.
   class skillsOf: worker :: String in: ctx :: CheckContext -> List(Skill) =>
     all := ctx definition skills
     own := all select: [:s | s worker =:= worker]
-    names := own collect: [:s | s name]
-    shared := all select: [:s | s worker isNil and: [(names includes: s name) not]]
-    ((shared ++ own) sort: [:a :b | a name <= b name]) collect: [:s |
+    local := all select: [:s | s worker isNil and: [s isImported not]]
+    imported := all select: [:s | s isImported]
+    seen := #(local, imported)
+      inject: own
+      into: [:nearer :further |
+        names := nearer collect: [:s | s name]
+        nearer ++ (further reject: [:s | names includes: s name])
+      ]
+    (seen sort: [:a :b | a name <= b name]) collect: [:s |
       Skill new: #{
         #name => s name,
         #description => s description,

@@ -14,6 +14,7 @@ Object subclass: CrossFileCheck
     d := ctx definition
     #(
       self checkFactory: ctx,
+      self checkImports: ctx,
       BlueprintCheck check: ctx,
       self checkForeman: ctx,
       d workers flatMap: [:w | self checkWorker: w in: ctx],
@@ -44,6 +45,87 @@ Object subclass: CrossFileCheck
 
   class needsForge: n :: SpecNode -> List(ValidationError) =>
     n fail: "codeForge" rule: #required message: "needed because `codeForges` lists more than one"
+
+  // --- Imports (§4.1) -------------------------------------------------------------
+
+  /// Each alias once, the code forge where it is needed, and in the repository
+  /// all that the import names. Two imports can't both have a skill of one name.
+  class checkImports: ctx :: CheckContext -> List(ValidationError) =>
+    aliases := Set new
+    owners :: Dictionary(String, String) := #{}
+    ctx definition imports flatMap: [:i |
+      n := ctx node: i path
+      repeated := (aliases includes: i alias)
+        ifTrue: [n fail: #duplicate message: "there is another import file with this name"]
+        ifFalse: [#()]
+      aliases := aliases add: i alias
+      found := ctx tree imported
+        at: i alias
+        ifAbsent: ["what is in the repository was not checked, because `ofs` has no network"]
+      taken := found match: [
+        folders :: List ->
+          (SkillSelector folders: folders of: i) collect: [:f | (f splitOn: "/") last];
+        _ -> #()
+      ]
+      clashes := taken flatMap: [:name |
+        other := owners at: name ifAbsent: [nil]
+        owners := owners at: name put: i alias
+        (other isNil or: [other =:= i alias])
+          ifTrue: [#()]
+          ifFalse: [
+            (n child: "skills")
+              fail: "include"
+              rule: #duplicate
+              message: "the import `{other}` has a skill `{name}` too; leave it out of one of them with `exclude`"
+          ]
+      ]
+      contents := found match: [
+        why :: String -> n fail: "source" rule: #not_fetched message: why;
+        folders -> self checkSelectorOf: n for: i among: folders taken: taken
+      ]
+      #(repeated, self checkForgeOf: n for: i in: ctx, contents, clashes) flatten
+    ]
+
+  class checkForgeOf: n :: SpecNode
+      for: i :: ImportSpec
+      in: ctx :: CheckContext -> List(ValidationError) =>
+    (ctx hasFactory and: [ctx factory codeForges size > 1 and: [i codeForge isNil]]) ifFalse: [^#()]
+    source := n child: "source"
+    source isText
+      ifTrue: [
+        source
+          fail: #required
+          message: "needs `<host>:` in front because `codeForges` lists more than one"
+      ]
+      ifFalse: [self needsForge: source]
+
+  /// An entry that matches nothing is an error, in `exclude` too: with a slip of
+  /// the pen there the skill would be taken.
+  class checkSelectorOf: n :: SpecNode
+      for: i :: ImportSpec
+      among: folders :: List(String)
+      taken: taken :: List(String) -> List(ValidationError) =>
+    skills := n child: "skills"
+    unknown := #("include", "exclude") flatMap: [:k |
+      (skills has: k)
+        ifTrue: [
+          (skills child: k) items flatMap: [:entry |
+            (folders anySatisfy: [:f | SkillSelector does: entry value take: f])
+              ifTrue: [#()]
+              ifFalse: [
+                entry
+                  fail: #unknown_reference
+                  message: "no skill in `{i skillsDirectory}/` of the repository matches this"
+              ]
+          ]
+        ]
+        ifFalse: [#()]
+    ]
+    (unknown isEmpty and: [taken isEmpty])
+      ifTrue: [
+        skills fail: "exclude" rule: #range message: "leaves nothing of what `include` takes"
+      ]
+      ifFalse: [unknown]
 
   class checkRunner: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     n at: "runner" check: [:v | ctx runnerRef: v]

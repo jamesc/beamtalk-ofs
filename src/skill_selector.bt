@@ -1,0 +1,58 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SkillSelector — which skill folders the `include` and `exclude` of an import
+/// mean.
+///
+/// A folder is given by its path within the shared-source directory,
+/// `skills/<name>`. An entry with a `/` is compared with that path, any other
+/// with the name. `*`, `?` and `[...]` stand for characters within one segment
+/// and `**` for any at all.
+Object subclass: SkillSelector
+
+  /// The folders among `folders` that `spec` takes.
+  class folders: folders :: List(String) of: spec :: ImportSpec -> List(String) =>
+    folders
+      select: [:f | (self any: spec include takes: f) and: [(self any: spec exclude takes: f) not]]
+
+  class any: entries :: List(String) takes: folder :: String -> Boolean =>
+    entries anySatisfy: [:entry | self does: entry take: folder]
+
+  class does: entry :: String take: folder :: String -> Boolean =>
+    plain := ImportSpec plainDirectory: entry
+    wanted := (entry includesSubstring: "/") ifTrue: [folder] ifFalse: [(folder splitOn: "/") last]
+    (self isPattern: entry)
+      ifTrue: [wanted matchesRegex: (self regexOf: plain)]
+      ifFalse: [wanted =:= plain]
+
+  class isPattern: entry :: String -> Boolean => entry matchesRegex: "[*?\\[]"
+
+  /// A `[` without a `]` stands for itself.
+  class regexOf: glob :: String -> String =>
+    regex := ""
+    rest := glob
+    [rest isEmpty] whileFalse: [
+      token := self firstTokenOf: rest
+      rest := rest drop: token size
+      regex := regex ++ (self regexForToken: token)
+    ]
+    "^" ++ regex ++ "\\z"
+
+  class firstTokenOf: text :: String -> String =>
+    (text startsWith: "**") ifTrue: [^"**"]
+    set := text firstMatch: "^\\[[!^]?[^\\]/\\[\\\\]+\\]"
+    set isNil ifTrue: [text take: 1] ifFalse: [set]
+
+  class regexForToken: token :: String -> String =>
+    token match: [
+      "**" -> ".*";
+      "*" -> "[^/]*";
+      "?" -> "[^/]";
+      other -> self regexForOther: other
+    ]
+
+  /// A set as `[abc]` or `[!abc]`, or one character that stands for itself.
+  class regexForOther: token :: String -> String =>
+    (token startsWith: "[!") ifTrue: [^"[^" ++ (token drop: 2)]
+    token size > 1 ifTrue: [^token]
+    (token matchesRegex: "[A-Za-z0-9_/ -]") ifTrue: [token] ifFalse: ["\\" ++ token]

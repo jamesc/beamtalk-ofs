@@ -39,11 +39,13 @@ factory.yaml:workerDefaults.harness: exclusive
 factory.yaml:workerDefaults.harness.model: required
 factory.yaml:scorerDefaults.harness: unknown_field
 imports/bad.yaml:stages: unknown_field
-imports/bad.yaml:source: unsupported
 imports/bad.yaml:source.owner: format
 imports/bad.yaml:source.ref: format
 imports/bad.yaml:path: format
+imports/bad.yaml:bundles: unsupported
 imports/bad.yaml:bundles[0]: format
+imports/bad.yaml:workers: unsupported
+imports/bad.yaml:routers: unsupported
 imports/bad.yaml:workers.include: range
 imports/bad.yaml:routers.include[0]: format
 runners/bad.yaml:os: unknown_field

@@ -48,7 +48,7 @@ Object subclass: FactoryValidator
       #runner -> RunnerSpec check: n;
       #webhook -> WebhookSpec check: n;
       #scorer -> ScorerSpec check: n;
-      #import -> ImportCheck check: n;
+      #import -> ImportCheck check: n alias: r name;
       #skill -> SkillSpec check: n folder: r name;
       #override ->
         n
@@ -97,6 +97,8 @@ Object subclass: FactoryValidator
       #automations => (tree ofKind: #automation)
         collect: [:r | AutomationSpec from: (SpecNode of: r) resource: r],
       #skills => (tree ofKind: #skill) collect: [:r | SkillSpec from: (SpecNode of: r) resource: r],
+      #imports => (tree ofKind: #import)
+        collect: [:r | ImportSpec from: (SpecNode of: r) resource: r],
       #runners => (tree ofKind: #runner)
         collect: [:r | RunnerSpec from: (SpecNode of: r) resource: r],
       #webhooks => (tree ofKind: #webhook)

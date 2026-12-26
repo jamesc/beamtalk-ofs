@@ -30,6 +30,7 @@
 /// | `#unreadable` | names a file that cannot be read |
 /// | `#foreman` | there is not exactly one foreman, or it is not where it must be |
 /// | `#unreachable` | no path from a scope's `start` leads to `end` |
+/// | `#not_fetched` | what the import names is not there to be checked, and why |
 /// | `#cycle` | a worker's scope contains, directly or not, another scope of the same worker |
 ///
 /// Messages never repeat the offending value, which may be a secret. `field`

@@ -174,15 +174,24 @@ benchmarks/b/suite.yaml tasks[0]:unknown_reference; benchmarks/c/tasks/t.yaml :u
 ok	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "configurations": [{"name": "x", "workers": [{"worker": "a", "model": "m"}]}, {"name": "y", "workers": [{"worker": "a", "model": "m"}]}]}}
 benchmarks/b/suite.yaml configurations[1].name:duplicate	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "configurations": [{"name": "x", "workers": [{"worker": "a", "model": "m"}]}, {"name": "x", "workers": [{"worker": "a", "model": "m"}]}]}}
 benchmarks/b/suite.yaml configurations[1].workers[0].worker:unknown_reference	-	{"benchmarks/b/suite.yaml": {"name": "n", "worker": "a", "configurations": [{"name": "x", "workers": [{"worker": "a", "model": "m"}]}, {"name": "y", "workers": [{"worker": "z", "model": "m"}]}]}}
-# Imports are not supported, wherever they would come in
-imports/a.yml source:unsupported	-	{"imports/a.yml": {"source": "o/r"}}
+# 4.1: only skills of a pinned commit can be imported; ofs itself has none of the files
+imports/a.yml source:unsupported; imports/a.yml skills:unsupported	-	{"imports/a.yml": {"source": "o/r"}}
 imports/.yml :format	-	{"imports/.yml": {"source": "o/r"}}
+imports/a.yaml source:not_fetched	-	{"imports/a.yaml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/a.yaml source:not_fetched; imports/b.yml source:not_fetched	-	{"imports/a.yaml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}, "imports/b.yml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/a.yaml source:not_fetched; imports/a.yml :duplicate; imports/a.yml source:not_fetched	-	{"imports/a.yaml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}, "imports/a.yml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/warp.yaml :format	-	{"imports/warp.yaml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/team.yml :format	-	{"imports/team.yml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/a b.yaml :format	-	{"imports/a b.yaml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/a.yaml source:required; imports/a.yaml source:not_fetched	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}]}, "imports/a.yaml": {"source": "o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/a.yaml source:not_fetched	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}]}, "imports/a.yaml": {"source": "g:o/r@4b825dc642cb6eb9a060e54bf8d69288fbee4904", "skills": {"include": ["a"]}}}
+imports/a.yaml source.codeForge:required; imports/a.yaml source:not_fetched	-	{"factory.yaml": {"codeForges": ["g", "h"], "repositories": [{"owner": "o", "name": "r", "codeForge": "g"}]}, "imports/a.yaml": {"source": {"owner": "o", "repo": "r", "ref": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}, "skills": {"include": ["a"]}}}
 workers/@a/b/worker.md :unsupported	-	{"workers/@a/b/worker.md": {"workerRole": "foreman"}}
 automations/@a/b/automation.md :unsupported	-	{"automations/@a/b/automation.md": {}}
 scorers/@a/b/scorer.md :unsupported	-	{"scorers/@a/b/scorer.md": {}}
 runners/@a/b.yaml :unsupported; routers/@a/b.yaml :unsupported	-	{"runners/@a/b.yaml": {}, "routers/@a/b.yaml": {"x": 1}}
 runners/@a/b.yaml :invalid_yaml	-	{"runners/@a/b.yaml": "a: ["}
-imports/a.yaml source:unsupported	-	{"workers/f/worker.md": null, "imports/a.yaml": {"source": "o/r"}}
+imports/a.yaml source:unsupported; imports/a.yaml skills:unsupported	-	{"workers/f/worker.md": null, "imports/a.yaml": {"source": "o/r"}}
 # A file that failed on its own causes no errors about other files
 workers/f/worker.md colour:unknown_field	workers/f/worker.md	{"workers/f/worker.md": {"colour": "red", "workerRole": "foreman"}}
 workers/f/worker.md colour:unknown_field	workers/f/worker.md	{"factory.yaml": {"blueprint": {"worker": "f", "start": {"to": "s"}, "stages": {"s": {"worker": "a", "prompt": "p", "to": "end"}}}}, "workers/f/worker.md": {"colour": "red"}, "automations/x/automation.md": {"triggers": [{"provider": "linear", "event": "e"}]}}

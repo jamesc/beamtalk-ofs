@@ -14,6 +14,10 @@ Value subclass: FactoryTree
   /// The files of each skill folder, by folder and then by path within it.
   field: skillFiles :: Dictionary(String, Dictionary(String, SkillFile)) = #{}
 
+  /// What came of each import, by alias: its skill folders, taken or not, as
+  /// `skills/<name>`, or why its files are not there. See `SkillImports`.
+  field: imported :: Dictionary(String, List(String) | String) = #{}
+
   /// The resources of one kind, e.g. `tree ofKind: #worker`.
   ofKind: kind :: Symbol -> List(Resource) =>
     self.resources select: [:r | r kind =:= kind]

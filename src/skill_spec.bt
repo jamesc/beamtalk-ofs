@@ -1,8 +1,8 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// SkillSpec — a decoded `SKILL.md`, shared (`skills/<name>/`) or one worker's
-/// own (`workers/<worker>/skills/<name>/`).
+/// SkillSpec — a decoded `SKILL.md`, shared (`skills/<name>/`), one worker's
+/// own (`workers/<worker>/skills/<name>/`) or imported (`@<alias>/...`).
 ///
 /// The rules are those of the Agent Skills format, which the spec uses for
 /// skills. `frontmatter` holds every field, the unknown ones too. `body` is the
@@ -56,3 +56,5 @@ Value subclass: SkillSpec
       #frontmatter => SpecNode plain: r data,
       #body => r body ifNil: [""]
     }
+
+  isImported -> Boolean => self.folder startsWith: "@"

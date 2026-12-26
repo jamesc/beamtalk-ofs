@@ -1,0 +1,118 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SkillImports — reads the skills that a factory imports.
+///
+/// `ofs` has no network. A runtime asks which repositories a tree needs
+/// (`neededBy:`), fetches them, and hands over their directories (`add:to:`):
+///
+/// ```beamtalk
+/// tree := FactoryLoader read: "path/to/factory"
+/// answers := (SkillImports neededBy: tree)
+///   inject: #{}
+///   into: [:acc :i | acc at: i alias put: (ImportSource root: "path/to/{i commit}" skipped: #())]
+/// FactoryResolver resolve: (SkillImports add: answers to: tree)
+/// ```
+///
+/// The skills of a repository are the folders `skills/<name>/` of its
+/// shared-source directory, which have a `SKILL.md`. Those that the import takes
+/// become resources of the tree with paths `@<alias>/<path in the repository>`
+/// and are held to the same rules as the factory's own. Nothing else of the
+/// repository counts.
+Object subclass: SkillImports
+
+  /// The well-formed imports of `tree`, each with its code forge if that is known.
+  class neededBy: tree :: FactoryTree -> List(ImportSpec) =>
+    ctx := CheckContext of: tree errors: (FactoryValidator errorsIn: tree)
+    forges := ctx hasFactory ifTrue: [ctx factory codeForges] ifFalse: [#()]
+    only := forges size =:= 1 ifTrue: [forges first] ifFalse: [nil]
+    ctx definition imports
+      collect: [:i | i codeForge isNil ifTrue: [i withCodeForge: only] ifFalse: [i]]
+
+  /// `tree` with the skills that its imports take from `answers`, which has the
+  /// files of each by alias, or why they are not there. An import without an
+  /// answer stays unchecked, which is an error in `FactoryResolver`.
+  class add: answers :: Dictionary(String, ImportAnswer) to: tree :: FactoryTree -> FactoryTree =>
+    self add: answers to: tree options: #{}
+
+  /// As `add:to:`, with the options of `FactoryLoader load:options:`.
+  class add: answers :: Dictionary(String, ImportAnswer)
+      to: tree :: FactoryTree
+      options: options :: LoadOptions -> FactoryTree =>
+    limit := options at: #maxSkillBytes ifAbsent: [FactoryLoader defaultMaxSkillBytes]
+    (self neededBy: tree)
+      inject: tree
+      into: [:acc :i |
+        (answers at: i alias ifAbsent: [nil]) match: [
+          source :: ImportSource -> self read: i from: source into: acc limit: limit;
+          why :: String -> self record: why for: i in: acc;
+          _ -> acc
+        ]
+      ]
+
+  class record: found :: List(String) | String
+      for: i :: ImportSpec
+      in: tree :: FactoryTree -> FactoryTree =>
+    tree withImported: (tree imported at: i alias put: found)
+
+  class read: i :: ImportSpec
+      from: source :: ImportSource
+      into: tree :: FactoryTree
+      limit: limit :: Integer -> FactoryTree =>
+    raw := [Ofs scanTree: source root]
+      on: Error
+      do: [:_ | ^self record: "the fetched files can't be read" for: i in: tree]
+    scan := raw at: #symlinks put: (raw at: #symlinks) ++ source skipped
+    names := self skillsIn: scan below: i skillsDirectory
+    folders := names collect: [:name | "skills/{name}"]
+    taken := (SkillSelector folders: folders of: i)
+      collect: [:f | "{i skillsDirectory}/{(f splitOn: "/") last}"]
+    odd := self oddIn: scan below: taken of: i skillsDirectory
+    // One with a link in it is not read at all.
+    whole := taken reject: [:f | odd anySatisfy: [:e | self path: e path isIn: f]]
+    loaded := FactoryLoader loadSkills: whole in: source root scan: scan limit: limit
+    resources := (loaded at: #resources) collect: [:r | r withPath: (self shown: r path of: i)]
+    files := tree skillFiles
+    (loaded at: #files) keysAndValuesDo: [:folder :contents |
+      files := files at: (self shown: folder of: i) put: contents
+    ]
+    errors := (odd ++ (loaded at: #errors)) collect: [:e | e withPath: (self shown: e path of: i)]
+    added := (tree withResources: tree resources ++ resources) withSkillFiles: files
+    self record: folders for: i in: (added withErrors: tree errors ++ errors)
+
+  class shown: path :: String of: i :: ImportSpec -> String =>
+    "@{i alias}/{path}"
+
+  class path: path :: String isIn: folder :: String -> Boolean =>
+    path =:= folder or: [path startsWith: "{folder}/"]
+
+  /// The names of the skill folders directly in `directory`. One that is a link,
+  /// or whose `SKILL.md` is none that can be read, counts: taking it is an error.
+  class skillsIn: scan :: Dictionary(Dynamic, Dynamic) below: directory :: String -> List(String) =>
+    depth := (directory splitOn: "/") size
+    odd :: List(String) := (scan at: #symlinks) ++ (scan at: #special) ++ (scan at: #unreadable)
+    files :: List(String) := scan at: #files
+    whole := odd
+      select: [:p | (p startsWith: "{directory}/") and: [(p splitOn: "/") size =:= (depth + 1)]]
+    withFile := files ++ odd select: [:p |
+      parts := p splitOn: "/"
+      (p startsWith: "{directory}/")
+        and: [parts size =:= (depth + 2) and: [parts last =:= "SKILL.md"]]
+    ]
+    ((whole ++ withFile) collect: [:p | (p splitOn: "/") at: depth + 1]) unique sort
+
+  /// The links and other odd entries in `folders`, and at or above `directory`,
+  /// where they hide the skills.
+  class oddIn: scan :: Dictionary(Dynamic, Dynamic)
+      below: folders :: List(String)
+      of: directory :: String -> List(LoadError) =>
+    mine := [:kind |
+      all :: List(String) := scan at: kind
+      all select: [:p |
+        p =:= "."
+          or: [(self path: directory isIn: p) or: [folders anySatisfy: [:f | self path: p isIn: f]]]
+      ]
+    ]
+    ((mine value: #symlinks) collect: [:p | FactoryLoader symlinkAt: p])
+      ++ ((mine value: #special) collect: [:p | FactoryLoader specialAt: p])
+      ++ ((mine value: #unreadable) collect: [:p | FactoryLoader unreadableAt: p])

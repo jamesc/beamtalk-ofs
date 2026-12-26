@@ -69,24 +69,12 @@ Object subclass: FactoryLoader
         }
       ]
     symlinks := ((scan at: #symlinks) select: [:p | self matters: p])
-      collect: [:p | LoadError path: p line: nil kind: #symlink message: "symlink not followed"]
+      collect: [:p | self symlinkAt: p]
     special := ((scan at: #special)
       select: [:p | (self classify: p) isNil not or: [self isInSkills: (p splitOn: "/")]]
     )
-      collect: [:p |
-        LoadError
-          path: p
-          line: nil
-          kind: #unreadable
-          message: "not a regular file (FIFO, socket or device)"
-      ]
-    unreadable := (scan at: #unreadable) collect: [:p |
-      LoadError
-        path: p
-        line: nil
-        kind: #unreadable
-        message: "cannot list this directory, or its name is not valid UTF-8"
-    ]
+      collect: [:p | self specialAt: p]
+    unreadable := (scan at: #unreadable) collect: [:p | self unreadableAt: p]
     files := scan at: #files
     folders := self skillFoldersIn: root scan: scan
     skills := self
@@ -132,6 +120,23 @@ Object subclass: FactoryLoader
       #errors => (ErrorCap loading: errors ++ missing ++ fileErrors),
       #skillFiles => skills at: #files
     }
+
+  class symlinkAt: path :: String -> LoadError =>
+    LoadError path: path line: nil kind: #symlink message: "symlink not followed"
+
+  class specialAt: path :: String -> LoadError =>
+    LoadError
+      path: path
+      line: nil
+      kind: #unreadable
+      message: "not a regular file (FIFO, socket or device)"
+
+  class unreadableAt: path :: String -> LoadError =>
+    LoadError
+      path: path
+      line: nil
+      kind: #unreadable
+      message: "cannot list this directory, or its name is not valid UTF-8"
 
   /// Load one file: `Result ok: #(resource)`, or `Result ok: #()` when the
   /// path is not a resource.

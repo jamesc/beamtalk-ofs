@@ -3,31 +3,65 @@
 
 /// ImportCheck — the rules for `imports/<alias>.yaml`.
 ///
-/// Importing shared components from Git is not supported yet, so a well-formed
-/// import is still one `#unsupported` error. There is no typed value for it:
-/// a factory with an import never decodes.
+/// Skills can be imported, from a repository pinned to a full commit. All that
+/// the spec also allows, other kinds of components, `bundles`, and a tag, a branch
+/// or no ref at all, is one `#unsupported` error each. What is in the repository
+/// is not looked at here: see `SkillImports`.
 Object subclass: ImportCheck
 
+  /// The kinds of components that a repository can share, besides skills.
+  class otherKinds -> List(String) =>
+    #("blueprints", "workers", "settings", "runners", "automations", "scorers", "routers")
+
+  /// The rules for a file with the name `alias`.
+  class check: n :: SpecNode alias: alias :: String -> List(ValidationError) =>
+    (self checkAlias: alias at: n) ++ (self check: n)
+
   class check: n :: SpecNode -> List(ValidationError) =>
-    selectors := #(
-      "blueprints", "workers", "settings", "runners", "automations", "scorers", "routers"
-    )
+    selectors := self otherKinds
     #(
       n allow: #("source", "path", "bundles", "skills") ++ selectors,
       n require: #("source"),
-      n fail: "source" rule: #unsupported message: "imports from Git are not supported yet",
       n at: "source" check: [:v | self checkSource: v],
       n
         at: "path"
         check: [:v |
           v matching: [:s | SpecPattern isImportPath: s] form: "a relative path without `..`"
         ],
-      n at: "bundles" check: [:v | v uniqueList: [:i | self checkBundle: i] min: 1],
+      n
+        at: "bundles"
+        check: [:v | (self notYet: v) ++ (v uniqueList: [:i | self checkBundle: i] min: 1)],
       selectors flatMap: [:k |
-        n at: k check: [:v | self checkSelector: v entries: [:i | self checkName: i]]
+        n
+          at: k
+          check: [:v |
+            (self notYet: v) ++ (self checkSelector: v entries: [:i | self checkName: i])
+          ]
       ],
-      n at: "skills" check: [:v | self checkSelector: v entries: [:i | i nonBlank]]
+      n at: "skills" check: [:v | self checkSelector: v entries: [:i | i nonBlank]],
+      self checkSelection: n
     ) flatten
+
+  class checkAlias: alias :: String at: n :: SpecNode -> List(ValidationError) =>
+    (#("warp", "team") includes: alias)
+      ifTrue: [^n fail: #format message: "an import can't be named `warp` or `team`"]
+    (SpecPattern isPlainName: alias)
+      ifTrue: [#()]
+      ifFalse: [n fail: #format message: "the name of an import file can't have spaces in it"]
+
+  class notYet: v :: SpecNode -> List(ValidationError) =>
+    v fail: #unsupported message: "only `skills` can be imported yet"
+
+  /// An import that takes nothing is no use, and may be meant to take everything.
+  class checkSelection: n :: SpecNode -> List(ValidationError) =>
+    (#("bundles", "skills") ++ self otherKinds anySatisfy: [:k | n has: k])
+      ifTrue: [#()]
+      ifFalse: [
+        n
+          fail: "skills"
+          rule: #unsupported
+          message: "the import takes nothing; name the skills under `skills.include`, or ""*"" for all"
+      ]
 
   class checkBundle: n :: SpecNode -> List(ValidationError) =>
     n matching: [:s | SpecPattern isPlainName: s] form: "a bundle name without spaces"
@@ -37,12 +71,24 @@ Object subclass: ImportCheck
 
   class checkSource: node :: SpecNode -> List(ValidationError) =>
     node value match: [
-      _ :: String ->
-        node matching: [:s | SpecPattern isImportSource: s] form: "[<host>:]<owner>/<repo>[@<ref>]";
+      _ :: String -> [
+        form := node
+          matching: [:s | SpecPattern isImportSource: s]
+          form: "[<host>:]<owner>/<repo>@<commit>"
+        form isEmpty ifTrue: [self checkPin: node of: node] ifFalse: [form]
+      ] value;
       _ :: Dictionary -> self checkMapping: node;
       _ :: YamlMapping -> self checkMapping: node;
       _ -> node fail: #type message: "must be a string or a mapping"
     ]
+
+  /// `source` pins a commit; `at` is where the error goes.
+  class checkPin: at :: SpecNode of: source :: SpecNode -> List(ValidationError) =>
+    ref := (ImportSpec partsOf: source) at: "ref"
+    (ref notNil and: [ref matchesRegex: "^[0-9a-f]\{40}\\z"]) ifTrue: [^#()]
+    at
+      fail: #unsupported
+      message: "must name a full commit, 40 lowercase hexadecimal digits; what a tag, a branch or no ref stands for can change without an edit here"
 
   class checkMapping: n :: SpecNode -> List(ValidationError) =>
     #(
@@ -66,13 +112,16 @@ Object subclass: ImportCheck
         check: [:v |
           v value isNil
             ifTrue: [#()]
-            ifFalse: [
-              v
-                matching: [:s | SpecPattern isImportRef: s]
-                form: "a branch, a tag or a 40-digit commit SHA"
-            ]
-        ]
+            ifFalse: [v matching: [:s | SpecPattern isImportRef: s] form: "a 40-digit commit SHA"]
+        ],
+      self checkRefOf: n
     ) flatten
+
+  /// Only for a ref that is well-formed, or missing.
+  class checkRefOf: n :: SpecNode -> List(ValidationError) =>
+    ref := n child: "ref"
+    formed := ref value isNil or: [ref isText and: [SpecPattern isImportRef: ref value]]
+    formed ifTrue: [self checkPin: ref of: n] ifFalse: [#()]
 
   class checkSelector: node :: SpecNode entries: block -> List(ValidationError) =>
     node mapping: [:n |

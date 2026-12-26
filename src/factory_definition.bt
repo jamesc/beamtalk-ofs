@@ -11,6 +11,7 @@ Value subclass: FactoryDefinition
   field: workers :: List(WorkerSpec) = #()
   field: automations :: List(AutomationSpec) = #()
   field: skills :: List(SkillSpec) = #()
+  field: imports :: List(ImportSpec) = #()
   field: runners :: List(RunnerSpec) = #()
   field: webhooks :: List(WebhookSpec) = #()
   field: scorers :: List(ScorerSpec) = #()
