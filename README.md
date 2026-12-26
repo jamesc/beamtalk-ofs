@@ -239,7 +239,10 @@ The spec lets a runtime add fields of its own if their names start with `x-`, an
 runtimes ignore those. `x-beamtalk` holds what
 [beamtalk-factory](https://github.com/jamesc/beamtalk-factory) adds. `ofs` checks it like any
 other field: an unknown key in it is an `#unknown_field` error, and so is the field itself at a
-place that has nothing to say there. So far it is for the stages of a blueprint:
+place that has nothing to say there. It is for the stages of a blueprint, for `factory.yaml`
+and for workers.
+
+**Exit checks** of a stage:
 
 ```yaml
 stages:
@@ -256,6 +259,31 @@ that have to pass before the stage's gates and edges come. No shell runs them, s
 words with one space between them. Whether a command may run is not for `ofs` to say, nor for
 the definition: beamtalk-factory asks the operator's permissions. **A runtime that doesn't know
 the field leaves the stage without the check.**
+
+**Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
+
+```yaml
+# factory.yaml
+x-beamtalk:
+  plugins:
+    dev-workflow: acme/plugins@4b825dc642cb6eb9a060e54bf8d69288fbee4904
+    review:
+      source: gitlab.example.com:acme/tools@4b825dc642cb6eb9a060e54bf8d69288fbee4904
+      path: plugins/review    # where the plugin is in the repository; may be left out for its root
+      skills: [read-diff]     # which of its skills to take; may be left out for all
+```
+
+```yaml
+# workers/<name>/worker.md
+x-beamtalk:
+  plugins: [dev-workflow]
+```
+
+`Worker plugins` has them as `PluginSpec` values, in the worker's order. As for
+[imports](#importing-skills), a source has to name a full commit. A worker that names a plugin
+which isn't declared is an error. What is in the repository is not looked at here:
+`PluginSpec neededBy:` tells a runtime what to fetch, and the rest is up to it. **A runtime that
+doesn't know the field gives the worker no plugins.**
 
 ### Rejected for now
 

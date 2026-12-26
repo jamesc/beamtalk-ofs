@@ -14,6 +14,8 @@ Value subclass: WorkerSpec
   field: settings :: SettingsSpec = SettingsSpec new
   field: requiredRepos :: List(RepositorySpec) = #()
   field: prompt :: String = ""
+  /// The names of its plugins, from `x-beamtalk`.
+  field: plugins :: List(String) = #()
 
   /// Each `workerRole` and its symbol.
   class roles -> Dictionary(String, Symbol) =>
@@ -29,8 +31,20 @@ Value subclass: WorkerSpec
 
   class fields -> List(String) =>
     #(
-      "extends", "params", "description", "workerRole", "spawnableBy", "model", "harness", "runner",
-      "secrets", "mcpServers", "requiredRepos", "hooks", "networkPolicy"
+      "extends",
+      "params",
+      "description",
+      "workerRole",
+      "spawnableBy",
+      "model",
+      "harness",
+      "runner",
+      "secrets",
+      "mcpServers",
+      "requiredRepos",
+      "hooks",
+      "networkPolicy",
+      BeamtalkExtension key
     )
 
   class check: n :: SpecNode -> List(ValidationError) =>
@@ -46,7 +60,8 @@ Value subclass: WorkerSpec
       SettingsSpec checkOverrides: n,
       n at: "requiredRepos" check: [:v | v list: [:i | RepositorySpec checkRef: i]],
       n at: "hooks" check: [:v | v noHooks],
-      n at: "networkPolicy" check: [:v | v noNetworkPolicy]
+      n at: "networkPolicy" check: [:v | v noNetworkPolicy],
+      BeamtalkExtension checkIn: n at: #worker
     ) flatten
 
   /// Null means the default role.
@@ -62,5 +77,6 @@ Value subclass: WorkerSpec
       #spawnableBy => n get: "spawnableBy",
       #settings => SettingsSpec from: n,
       #requiredRepos => RepositorySpec listFrom: n at: "requiredRepos",
-      #prompt => r body ifNil: [""]
+      #prompt => r body ifNil: [""],
+      #plugins => (BeamtalkExtension pluginNodesIn: n) collect: [:i | i value]
     }

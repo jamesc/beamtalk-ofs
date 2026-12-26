@@ -1,0 +1,87 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// PluginSpec — an agent plugin that `factory.yaml` declares under `x-beamtalk`: where it
+/// is, and which of its skills to take. See `BeamtalkExtension`.
+///
+/// `codeForge` is that of `factory.yaml` where `source` leaves it out, or nil when that has
+/// none. `directory` is the plugin's place in the repository, `""` for the root. `skills`
+/// is nil for all of them.
+///
+/// What is in the repository is for the runtime to check. `files` and `notes` are for what it
+/// makes of that for one worker, so that a `Factory` has all of the worker: what its agent
+/// gets, by path, and what a person should know about it. `ofs` leaves both empty.
+Value subclass: PluginSpec
+  field: name :: String = ""
+  field: codeForge :: String | Nil = nil
+  field: owner :: String = ""
+  field: repo :: String = ""
+  field: commit :: String = ""
+  field: directory :: String = ""
+  field: skills :: List(String) | Nil = nil
+  field: files :: Dictionary(String, SkillFile) = #{}
+  field: notes :: List(String) = #()
+
+  /// The plugins that workers of `tree` have, in as far as its files are valid. A
+  /// runtime has to fetch these.
+  class neededBy: tree :: FactoryTree -> List(PluginSpec) =>
+    ctx := CheckContext of: tree errors: (FactoryValidator errorsIn: tree)
+    used := ctx definition workers flatMap: [:w | w plugins]
+    ctx hasFactory
+      ifTrue: [ctx factory attachedPlugins select: [:p | used includes: p name]]
+      ifFalse: [#()]
+
+  class checkMap: node :: SpecNode -> List(ValidationError) =>
+    node entries: [:key :n | (self checkName: key at: n) ++ (self check: n)]
+
+  /// The rule for the names of skills, as both are folders for the agent. `worker` is the
+  /// plugin that holds the worker's own skills.
+  class checkName: name :: Object at: n :: SpecNode -> List(ValidationError) =>
+    (SkillSpec isName: name) ifFalse: [
+      ^n
+        fail: #format
+        message: "the name must be at most 64 lowercase letters, digits and single hyphens"
+    ]
+    name =:= "worker"
+      ifTrue: [n fail: #format message: "a plugin can't be named `worker`"]
+      ifFalse: [#()]
+
+  /// Only the source, or a mapping with more.
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node isText ifTrue: [^ImportCheck checkSource: node]
+    node mapping: [:n |
+      #(
+        n allow: #("source", "path", "skills"),
+        n require: #("source"),
+        n at: "source" check: [:v | ImportCheck checkSource: v],
+        n at: "path" check: [:v | ImportCheck checkPath: v],
+        n at: "skills" check: [:v | v uniqueList: [:i | i nonBlank]]
+      ) flatten
+    ]
+
+  class listFrom: node :: SpecNode -> List(PluginSpec) =>
+    node entries collect: [:entry |
+      #[name, n] := entry
+      self named: name from: n
+    ]
+
+  class named: name :: String from: n :: SpecNode -> PluginSpec =>
+    source := ImportSpec partsOf: (n isText ifTrue: [n] ifFalse: [n child: "source"])
+    PluginSpec new: #{
+      #name => name,
+      #codeForge => source at: "codeForge",
+      #owner => source at: "owner",
+      #repo => source at: "repo",
+      #commit => source at: "ref",
+      #directory => (n isText
+        ifTrue: [""]
+        ifFalse: [ImportSpec plainDirectory: (n get: "path" ifAbsent: "")]
+      ),
+      #skills => n isText ifTrue: [nil] ifFalse: [n get: "skills"]
+    }
+
+  /// Where it is declared in `factory.yaml`, for messages.
+  place -> String => "{BeamtalkExtension key}.plugins.{self.name}"
+
+  /// `<owner>/<repo>@<commit>`, for messages.
+  label -> String => "{self.owner}/{self.repo}@{self.commit}"

@@ -18,15 +18,30 @@ Value subclass: FactorySpec
   field: defaults :: SettingsSpec = SettingsSpec new
   field: scorerDefaults :: SettingsSpec = SettingsSpec new
   field: blueprint :: ScopeSpec | Nil = nil
+  field: plugins :: List(PluginSpec) = #()
 
   /// The spec version this library reads.
   class schemaVersion -> String => "0.2.0"
 
   class fields -> List(String) =>
     #(
-      "schemaVersion", "name", "description", "codeForges", "repositories", "secrets", "mcpServers",
-      "hooks", "networkPolicy", "cloudProviders", "integrations", "extends", "workerDefaults",
-      "agentDefaults", "scorerDefaults", "blueprint"
+      "schemaVersion",
+      "name",
+      "description",
+      "codeForges",
+      "repositories",
+      "secrets",
+      "mcpServers",
+      "hooks",
+      "networkPolicy",
+      "cloudProviders",
+      "integrations",
+      "extends",
+      "workerDefaults",
+      "agentDefaults",
+      "scorerDefaults",
+      "blueprint",
+      BeamtalkExtension key
     )
 
   class check: n :: SpecNode -> List(ValidationError) =>
@@ -51,7 +66,8 @@ Value subclass: FactorySpec
       n at: "workerDefaults" check: [:v | SettingsSpec checkWorkerDefaults: v],
       n at: "agentDefaults" check: [:v | SettingsSpec checkWorkerDefaults: v],
       n at: "scorerDefaults" check: [:v | SettingsSpec checkScorerDefaults: v],
-      n at: "blueprint" check: [:v | ScopeSpec checkBlueprint: v]
+      n at: "blueprint" check: [:v | ScopeSpec checkBlueprint: v],
+      BeamtalkExtension checkIn: n at: #factory
     ) flatten
 
   class checkIntegration: node :: SpecNode -> List(ValidationError) =>
@@ -74,13 +90,22 @@ Value subclass: FactorySpec
       #defaults => SettingsSpec from: (n child: defaultsKey),
       #scorerDefaults => (n build: "scorerDefaults" with: [:s | SettingsSpec from: s])
         ifNil: [SettingsSpec new],
-      #blueprint => n build: "blueprint" with: [:b | ScopeSpec from: b]
+      #blueprint => n build: "blueprint" with: [:b | ScopeSpec from: b],
+      #plugins => BeamtalkExtension pluginsIn: n
     }
 
   /// `repositories` with the code forge filled in where the factory has only
   /// one, which is the one they inherit.
   attachedRepositories -> List(RepositorySpec) =>
     self.repositories collect: [:r | self attached: r]
+
+  /// `plugins` with the code forge filled in, too.
+  attachedPlugins -> List(PluginSpec) =>
+    self.plugins collect: [:p |
+      (p codeForge isNil and: [self.codeForges size =:= 1])
+        ifTrue: [p withCodeForge: self.codeForges first]
+        ifFalse: [p]
+    ]
 
   /// An entry of `repositories` with its code forge filled in.
   attached: r :: RepositorySpec -> RepositorySpec =>

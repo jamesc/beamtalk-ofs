@@ -23,11 +23,7 @@ Object subclass: ImportCheck
       n allow: #("source", "path", "bundles", "skills") ++ selectors,
       n require: #("source"),
       n at: "source" check: [:v | self checkSource: v],
-      n
-        at: "path"
-        check: [:v |
-          v matching: [:s | SpecPattern isImportPath: s] form: "a relative path without `..`"
-        ],
+      n at: "path" check: [:v | self checkPath: v],
       n
         at: "bundles"
         check: [:v | (self notYet: v) ++ (v uniqueList: [:i | self checkBundle: i] min: 1)],
@@ -41,6 +37,9 @@ Object subclass: ImportCheck
       n at: "skills" check: [:v | self checkSelector: v entries: [:i | i nonBlank]],
       self checkSelection: n
     ) flatten
+
+  class checkPath: v :: SpecNode -> List(ValidationError) =>
+    v matching: [:s | SpecPattern isImportPath: s] form: "a relative path without `..`"
 
   class checkAlias: alias :: String at: n :: SpecNode -> List(ValidationError) =>
     (#("warp", "team") includes: alias)

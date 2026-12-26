@@ -67,7 +67,9 @@ Object subclass: FactoryResolver
       #settings => Settings from: (ctx settingsOf: w),
       #requiredRepos => self repositories: w requiredRepos in: ctx,
       #prompt => w prompt,
-      #skills => self skillsOf: w name in: ctx
+      #skills => self skillsOf: w name in: ctx,
+      #plugins => w plugins
+        flatMap: [:name | ctx factory attachedPlugins select: [:p | p name =:= name]]
     }
 
   /// The skills a worker sees: its own, those of the factory whose name it does

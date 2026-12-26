@@ -31,12 +31,16 @@ Value subclass: SkillSpec
   class checkName: v :: SpecNode folder: folder :: String -> List(ValidationError) =>
     v isText ifFalse: [^v text]
     name :: String := v value
-    (name size <= 64 and: [name matchesRegex: "^[a-z0-9]+(-[a-z0-9]+)*\\z"]) ifFalse: [
+    (self isName: name) ifFalse: [
       ^v fail: #format message: "must be at most 64 lowercase letters, digits and single hyphens"
     ]
     name =:= folder
       ifTrue: [#()]
       ifFalse: [v fail: #format message: "must be the name of the skill's folder"]
+
+  class isName: name :: Object -> Boolean =>
+    (name isKindOf: String)
+      and: [name size <= 64 and: [name matchesRegex: "^[a-z0-9]+(-[a-z0-9]+)*\\z"]]
 
   class checkText: v :: SpecNode upTo: max :: Integer -> List(ValidationError) =>
     errors := v nonBlank
