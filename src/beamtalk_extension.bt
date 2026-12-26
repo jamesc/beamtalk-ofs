@@ -47,7 +47,7 @@ Object subclass: BeamtalkExtension
     early := (node items take: node items size - 1) select: [:i | PullRequestCheck isIn: i]
     early flatMap: [:i |
       i
-        fail: #order
+        fail: #exclusive
         message: "the check of the pull request has to be the last, and the only one of its kind"
     ]
 
