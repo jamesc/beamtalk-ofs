@@ -239,8 +239,8 @@ The spec lets a runtime add fields of its own if their names start with `x-`, an
 runtimes ignore those. `x-beamtalk` holds what
 [beamtalk-factory](https://github.com/jamesc/beamtalk-factory) adds. `ofs` checks it like any
 other field: an unknown key in it is an `#unknown_field` error, and so is the field itself at a
-place that has nothing to say there. It is for the stages of a blueprint, for `factory.yaml`
-and for workers.
+place that has nothing to say there. It is for the stages of a blueprint and their gates, for
+`factory.yaml` and for workers.
 
 **Exit checks** of a stage:
 
@@ -279,6 +279,23 @@ stages:
 
 `Stage pullRequestCheck` has it as a `PullRequestCheck`, or nil. What green means, and which host has the
 pull request, is up to the runtime.
+
+**Answers** of a gate, where its author knows which there are:
+
+```yaml
+gates:
+  scope:
+    prompt: Shall an empty export give a file?
+    outputs: which of the two, and why
+    x-beamtalk:
+      answers: [A file with the headings, No file]
+```
+
+`GateSpec answers` has them in the order of the file. A runtime can offer them as buttons
+that send just this text. They don't limit what a person may answer, and **a runtime that
+doesn't know the field only shows no buttons.** Each is one line of at most 80 characters. YAML
+reads some words as other values than text, such as `true`, so put those in quotes. An
+answer with a comma in it needs quotes too, or it is read as two answers.
 
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 

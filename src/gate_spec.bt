@@ -4,12 +4,14 @@
 /// GateSpec — a point where a stage waits for a person's answer.
 ///
 /// `when` is the condition that opens it, in prose, or nil when it always
-/// opens. `outputs` describes the answers that later edges may refer to.
+/// opens. `outputs` describes the answers that later edges may refer to. `answers` are
+/// those that the author has named, from `x-beamtalk`; see `BeamtalkExtension`.
 Value subclass: GateSpec
   field: name :: String = ""
   field: when :: String | Nil = nil
   field: prompt :: String = ""
   field: outputs :: String = ""
+  field: answers :: List(String) = #()
 
   /// The rules for a stage's `gates`.
   class checkMap: node :: SpecNode -> List(ValidationError) =>
@@ -27,13 +29,20 @@ Value subclass: GateSpec
   class check: node :: SpecNode -> List(ValidationError) =>
     node mapping: [:n |
       #(
-        n allow: #("when", "prompt", "outputs"),
+        n allow: #("when", "prompt", "outputs", BeamtalkExtension key),
         n require: #("prompt", "outputs"),
         n at: "when" check: [:v | v nonBlank],
         n at: "prompt" check: [:v | v nonBlank],
-        n at: "outputs" check: [:v | v nonBlank]
+        n at: "outputs" check: [:v | v nonBlank],
+        BeamtalkExtension checkIn: n at: #gate
       ) flatten
     ]
 
   class named: name :: String from: n :: SpecNode -> GateSpec =>
-    GateSpec name: name when: (n get: "when") prompt: (n get: "prompt") outputs: (n get: "outputs")
+    GateSpec new: #{
+      #name => name,
+      #when => n get: "when",
+      #prompt => n get: "prompt",
+      #outputs => n get: "outputs",
+      #answers => BeamtalkExtension answersIn: n
+    }

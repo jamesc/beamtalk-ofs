@@ -1,0 +1,47 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The names of a gate's answers, `answers` in its `x-beamtalk`.
+TestCase subclass: GateAnswersTest
+
+  gate: more =>
+    yaml := "\{ok: \{prompt: Go on?, outputs: yes or no{more}}}"
+    SpecNode
+      path: "f"
+      field: ""
+      value: (YamlFile parse: yaml path: "f" lineOffset: 0 allowEmpty: false) unwrap
+
+  errors: extension =>
+    (GateSpec checkMap: (self gate: ", x-beamtalk: {extension}"))
+      collect: [:e | "{e field}:{e rule asString}"]
+
+  answersOf: more =>
+    (GateSpec named: "ok" from: ((self gate: more) child: "ok")) answers
+
+  testTheyAreInTheOrderOfTheFile =>
+    list := ", x-beamtalk: \{answers: [Use a file, ""No, none""]}"
+    self assert: (GateSpec checkMap: (self gate: list)) equals: #()
+    self assert: (self answersOf: list) equals: #("Use a file", "No, none")
+
+  testAGateWithoutThemHasNone =>
+    self assert: (self answersOf: "") equals: #()
+    self assert: (self answersOf: ", x-beamtalk: \{}") equals: #()
+
+  testTheListIsOfDifferentLines =>
+    at := "ok.x-beamtalk.answers"
+    self assert: (self errors: "\{answers: []}") equals: #("{at}:range")
+    self assert: (self errors: "\{answers: go}") equals: #("{at}:type")
+    self assert: (self errors: "\{answers: [go, go]}") equals: #("{at}[1]:duplicate")
+    self assert: (self errors: "\{answers: [go, 1]}") equals: #("{at}[1]:type")
+    long := "a" repeat: 81
+    #("''", "' go'", "'go '", """a\\nb""", """a\\u202eb""", long)
+      do: [:text | self assert: (self errors: "\{answers: [{text}]}") equals: #("{at}[0]:format")]
+    self assert: (self errors: "\{answers: [{"a" repeat: 80}]}") equals: #()
+
+  testOtherKeysAreErrors =>
+    self
+      assert: (self errors: "\{answer: [a]}")
+      equals: #("ok.x-beamtalk.answer:unknown_field")
+    self
+      assert: (self errors: "\{exitChecks: []}")
+      equals: #("ok.x-beamtalk.exitChecks:unknown_field")

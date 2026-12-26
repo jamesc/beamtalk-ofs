@@ -20,6 +20,7 @@ Object subclass: BeamtalkExtension
   class rulesAt: place :: Symbol -> Dictionary(String, Block(SpecNode, List(ValidationError))) =>
     place match: [
       #stage -> #{"exitChecks" => [:v | self checkExitChecks: v]};
+      #gate -> #{"answers" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1]};
       #factory -> #{"plugins" => [:v | PluginSpec checkMap: v]};
       #worker -> #{"plugins" => [:v | v uniqueList: [:i | i nonBlank]]};
       _ -> #{}
@@ -69,6 +70,21 @@ Object subclass: BeamtalkExtension
     (n has: self key) ifFalse: [^nil]
     extension := n child: self key
     (extension has: name) ifTrue: [extension child: name] ifFalse: [nil]
+
+  /// An answer is for a button, so it is one short line, just as it is sent.
+  class checkAnswer: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:s |
+        s size <= 80 and: [s matchesRegex: "^[^\\p\{C}\\p\{Z}]+( [^\\p\{C}\\p\{Z}]+)*\\z"]
+      ]
+      form: "one line of at most 80 characters, with single spaces between the words"
+
+  /// The names of the answers of the gate in `n`, in the order of the file.
+  class answersIn: n :: SpecNode -> List(String) =>
+    (self child: "answers" in: n) match: [
+      nil -> #();
+      answers -> answers items collect: [:i | i value]
+    ]
 
   /// The commands among the `exitChecks` of the stage in `n`, in the order of the file.
   class exitChecksIn: n :: SpecNode -> List(ExitCheck) =>
