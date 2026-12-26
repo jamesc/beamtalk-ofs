@@ -294,7 +294,8 @@ gates:
 `GateSpec answers` has them in the order of the file. A runtime can offer them as buttons
 that send just this text. They don't limit what a person may answer, and **a runtime that
 doesn't know the field only shows no buttons.** Each is one line of at most 80 characters. YAML
-reads some words as other values than text, such as `true`, so put those in quotes.
+reads some words as other values than text, such as `true`, so put those in quotes. An
+answer with a comma in it needs quotes too, or it is read as two answers.
 
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 
