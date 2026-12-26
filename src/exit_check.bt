@@ -1,0 +1,71 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ExitCheck — an entry of `exitChecks` of a stage: a command that has to pass
+/// before the stage is left.
+///
+/// `run` is the command, as words with one space between them: no shell reads it, so
+/// nothing that would mean something to one is allowed. `in` is the name of the
+/// repository it runs in, or nil for the only one. `timeoutMs` is nil if the file
+/// gives no `timeout`; what holds then is up to the runtime, and so is whether the
+/// command may run at all.
+///
+/// ## Examples
+/// ```beamtalk
+/// ExitCheck msIn: "60m"    // => 3600000
+/// ExitCheck msIn: "soon"   // => nil
+/// ```
+Value subclass: ExitCheck
+  field: run :: String = ""
+  field: in :: String | Nil = nil
+  field: timeoutMs :: Integer | Nil = nil
+
+  class fields -> List(String) => #("run", "in", "timeout")
+
+  /// The longest `timeout`.
+  class longestMs -> Integer => 86400000
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: self fields,
+        n require: #("run"),
+        n at: "run" check: [:v | self checkRun: v],
+        n at: "in" check: [:v | v nonBlank],
+        n at: "timeout" check: [:v | self checkTimeout: v]
+      ) flatten
+    ]
+
+  class checkRun: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:text | self isCommand: text]
+      form: "a command in plain words with one space between them; no shell runs it, so no quotes, variables or operators such as `&&`"
+
+  /// A first word with a `=` would set a variable in a shell.
+  class isCommand: text :: String -> Boolean =>
+    text matchesRegex: "^[A-Za-z0-9_./+@][A-Za-z0-9_./+@-]*( [A-Za-z0-9_./:=@%+-]+)*\\z"
+
+  class checkTimeout: n :: SpecNode -> List(ValidationError) =>
+    form := "must be a time such as 90s, 60m or 2h, and at most 24h"
+    n isText ifFalse: [^n fail: #type message: form]
+    (self msIn: n value) match: [
+      nil -> n fail: #format message: form;
+      ms -> ms <= self longestMs ifTrue: [#()] ifFalse: [n fail: #range message: form]
+    ]
+
+  /// The milliseconds in a time such as `90s`, `60m` or `2h`, or nil.
+  class msIn: text :: String -> Integer | Nil =>
+    (text matchesRegex: "^[1-9][0-9]\{0,5}[smh]\\z") ifFalse: [^nil]
+    unit := (text drop: text size - 1) match: [
+      "s" -> 1000;
+      "m" -> 60000;
+      _ -> 3600000
+    ]
+    (text take: text size - 1) asInteger * unit
+
+  class from: n :: SpecNode -> ExitCheck =>
+    given := n get: "timeout"
+    ExitCheck
+      run: (n get: "run")
+      in: (n get: "in")
+      timeoutMs: (given isNil ifTrue: [nil] ifFalse: [self msIn: given])

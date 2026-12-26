@@ -225,13 +225,37 @@ hand; `ofs` has no JSON Schema engine.
 - `harness.type` and a trigger's `provider` and `event` may be any non-empty
   string. Whether one is supported is for the runtime to say.
 - `x-` extension fields are allowed. They are not in the typed values; read them
-  from the `Resource`.
+  from the `Resource`. The one exception is [`x-beamtalk`](#x-beamtalk).
 - Under `benchmarks/<suite>/`, only `suite.yaml` and `tasks/<task>.yaml` are
   valid. Any other file the loader finds there is an `#unknown_file` error.
 - Rules in the prose of the spec but not in its schemas are checked by
   `FactoryResolver`, below.
 - A stage's gates come out in the order of the file, which is the order they run
   in. Stages come out ordered by name.
+
+### `x-beamtalk`
+
+The spec lets a runtime add fields of its own if their names start with `x-`, and other
+runtimes ignore those. `x-beamtalk` holds what
+[beamtalk-factory](https://github.com/jamesc/beamtalk-factory) adds. `ofs` checks it like any
+other field: an unknown key in it is an `#unknown_field` error, and so is the field itself at a
+place that has nothing to say there. So far it is for the stages of a blueprint:
+
+```yaml
+stages:
+  build:
+    x-beamtalk:
+      exitChecks:
+        - run: just ci-changed
+          in: beamtalk    # the name of a repository in factory.yaml; may be left out if there is only one
+          timeout: 60m    # 90s, 60m or 2h, at most 24h; may be left out
+```
+
+`Stage exitChecks` has them as `ExitCheck` values, in the order of the file. They are commands
+that have to pass before the stage's gates and edges come. No shell runs them, so `run` is plain
+words with one space between them. Whether a command may run is not for `ofs` to say, nor for
+the definition: beamtalk-factory asks the operator's permissions. **A runtime that doesn't know
+the field leaves the stage without the check.**
 
 ### Rejected for now
 

@@ -1,0 +1,42 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// BeamtalkExtension — the one place that knows what may stand under
+/// `x-beamtalk`, the key for what this runtime adds to the spec.
+///
+/// The spec allows fields that start with `x-` and gives them no meaning. Those of
+/// others are let through unseen. This one is ours, so a slip in it is an error and
+/// not ignored: a key that isn't in `known`, and the field itself at a place that
+/// has none (see `SpecNode allow:`).
+///
+/// To add a key, put it into `known`, check it in `check:at:`, and if the place is
+/// new, list `key` among the fields that its class allows.
+Object subclass: BeamtalkExtension
+
+  /// The field's name.
+  class key -> String => "x-beamtalk"
+
+  /// The keys that may be under it, by place.
+  class known -> Dictionary(Symbol, List(String)) =>
+    #{#stage => #("exitChecks")}
+
+  /// The rules for the field in `n`, a mapping that is a `place`.
+  class checkIn: n :: SpecNode at: place :: Symbol -> List(ValidationError) =>
+    n at: self key check: [:v | self check: v at: place]
+
+  class check: node :: SpecNode at: place :: Symbol -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: (self known at: place),
+        n at: "exitChecks" check: [:v | v list: [:i | ExitCheck check: i] min: 1]
+      ) flatten
+    ]
+
+  /// The `exitChecks` of the stage in `n`, in the order of the file.
+  class exitChecksIn: n :: SpecNode -> List(ExitCheck) =>
+    (self exitCheckNodesIn: n) collect: [:i | ExitCheck from: i]
+
+  class exitCheckNodesIn: n :: SpecNode -> List(SpecNode) =>
+    (n has: self key) ifFalse: [^#()]
+    extension := n child: self key
+    (extension has: "exitChecks") ifTrue: [(extension child: "exitChecks") items] ifFalse: [#()]

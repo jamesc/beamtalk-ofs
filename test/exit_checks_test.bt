@@ -1,0 +1,123 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `exitChecks` of a stage, and where `x-beamtalk` may stand. These are not in
+/// `rules.tsv`, since the spec's schemas let any `x-` field through.
+TestCase subclass: ExitChecksTest
+
+  tree: files =>
+    FactoryTree new: #{
+      #root => ".",
+      #resources => files keys sort collect: [:path |
+        data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true) unwrap
+        #{#kind => kind, #name => name, #markdown => markdown} := FactoryLoader classify: path
+        Resource kind: kind name: name path: path data: data body: (markdown ifTrue: ["Do it."])
+      ]
+    }
+
+  /// A factory with a nested stage `code` in `build`, whose fields end in these.
+  resolve: more build: outer =>
+    FactoryResolver resolve: (self tree: #{
+      "factory.yaml" => #(
+        "schemaVersion: 0.2.0",
+        "name: n",
+        "repositories: [\{owner: o, name: app}, \{owner: o, name: docs}]",
+        "workerDefaults: \{model: m}",
+        "blueprint:",
+        "  worker: f",
+        "  start: \{to: build}",
+        "  stages:",
+        "    build:",
+        "      worker: c",
+        "      to: end",
+        "      start: \{to: code}",
+        "      {outer}",
+        "      stages:",
+        "        code:",
+        "          worker: c",
+        "          prompt: Do it.",
+        "          to: end",
+        "          {more}"
+      ) join: "\n",
+      "workers/f/worker.md" => "workerRole: foreman",
+      "workers/c/worker.md" => "\{}"
+    }
+    )
+
+  errors: more =>
+    (self resolve: more build: "") match: [
+      Result ok: _ -> #();
+      Result error: errors ->
+        errors collect: [:e |
+          "{e field replaceAll: "blueprint.stages.build.stages.code.x-beamtalk" with: "X"}:{e rule asString}"
+        ]
+    ]
+
+  /// The errors of a check with these fields.
+  check: fields => self errors: "x-beamtalk: \{exitChecks: [\{{fields}}]}"
+
+  testTheyAreInTheResolvedStage =>
+    checks := "exitChecks: [\{run: just ci-changed, in: app, timeout: 60m}, \{run: ./x --a=b}]"
+    made := self
+      resolve: "x-beamtalk: \{{checks}}"
+      build: "x-beamtalk: \{exitChecks: [\{run: make}]}"
+    f := made unwrap
+    build := f blueprint stage: "build"
+    self
+      assert: build exitChecks
+      equals: #(ExitCheck run: "make" in: nil timeoutMs: nil)
+    self
+      assert: (build scope stage: "code") exitChecks
+      equals: #(
+        ExitCheck run: "just ci-changed" in: "app" timeoutMs: 3600000,
+        ExitCheck run: "./x --a=b" in: nil timeoutMs: nil
+      )
+
+  testAStageWithoutThemHasNone =>
+    f := (self resolve: "x-other: \{exitChecks: 1}" build: "x-beamtalk: \{}") unwrap
+    self assert: (f blueprint stage: "build") exitChecks equals: #()
+
+  testUnknownKeysAreErrors =>
+    self
+      assert: (self errors: "x-beamtalk: \{exitCheck: []}")
+      equals: #("X.exitCheck:unknown_field")
+    self
+      assert: (self check: "run: make, dir: app")
+      equals: #("X.exitChecks[0].dir:unknown_field")
+    // what others put under theirs is none of our business, also in ours
+    self
+      assert: (self errors: "x-beamtalk: \{x-other: 1}")
+      equals: #()
+
+  testTheFieldIsAnErrorWhereItMeansNothing =>
+    yaml := "\{platform: \{linux: \{dockerImage: i}}, x-beamtalk: \{}}"
+    runner := (self tree: #{"runners/r.yaml" => yaml}) resources first
+    wrong := FactoryValidator check: runner
+    self
+      assert: (wrong collect: [:e | "{e field}:{e rule asString}"])
+      equals: #("x-beamtalk:unknown_field")
+
+  testTheListHasToHaveSomething =>
+    self assert: (self errors: "x-beamtalk: 1") equals: #("X:type")
+    self assert: (self errors: "x-beamtalk: \{exitChecks: []}") equals: #("X.exitChecks:range")
+    self assert: (self errors: "x-beamtalk: \{exitChecks: make}") equals: #("X.exitChecks:type")
+    self assert: (self check: "in: app") equals: #("X.exitChecks[0].run:required")
+
+  testACommandIsPlainWords =>
+    #(
+      "'a && b'", "'a; b'", "'echo $HOME'", "'a  b'", "' a'", "'a '", "'A=1 b'", "'a *'",
+      "'a ""b""'", "'a|b'", "'a `b`'", "''", """a\\nb"""
+    )
+      do: [:run | self assert: (self check: "run: {run}") equals: #("X.exitChecks[0].run:format")]
+    self assert: (self check: "run: 1") equals: #("X.exitChecks[0].run:type")
+
+  testATimeHasAUnit =>
+    #("90s", "60m", "24h") do: [:t | self assert: (self check: "run: a, timeout: {t}") equals: #()]
+    #("60 m", "0m", "1d", "-1s", "m") do: [:t |
+      self assert: (self check: "run: a, timeout: {t}") equals: #("X.exitChecks[0].timeout:format")
+    ]
+    self assert: (self check: "run: a, timeout: 60") equals: #("X.exitChecks[0].timeout:type")
+    self assert: (self check: "run: a, timeout: 25h") equals: #("X.exitChecks[0].timeout:range")
+
+  testTheRepositoryIsOneOfTheFactory =>
+    self assert: (self check: "run: a, in: other") equals: #("X.exitChecks[0].in:unknown_reference")

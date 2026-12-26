@@ -141,11 +141,14 @@ Value subclass: SpecNode
 
   // --- Rules for a mapping's fields -------------------------------------------
 
-  /// Every key is in `names` or is an `x-` extension.
+  /// Every key is in `names` or is an `x-` extension of somebody else. Our own has
+  /// to be in `names`; see `BeamtalkExtension`.
   allow: names :: List(String) -> List(ValidationError) =>
     self.value keys flatMap: [:k |
-      known := (names includes: k) or: [(k isKindOf: String) and: [k startsWith: "x-"]]
-      known ifTrue: [#()] ifFalse: [self fail: k rule: #unknown_field message: "unknown field"]
+      foreign := (k isKindOf: String) and: [(k startsWith: "x-") and: [k =/= BeamtalkExtension key]]
+      ((names includes: k) or: [foreign])
+        ifTrue: [#()]
+        ifFalse: [self fail: k rule: #unknown_field message: "unknown field"]
     ]
 
   /// Every key in `names` is present.
