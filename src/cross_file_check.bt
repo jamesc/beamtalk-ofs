@@ -51,39 +51,49 @@ Object subclass: CrossFileCheck
   /// Each alias once, the code forge where it is needed, and in the repository
   /// all that the import names. Two imports can't both have a skill of one name.
   class checkImports: ctx :: CheckContext -> List(ValidationError) =>
-    aliases := Set new
-    owners :: Dictionary(String, String) := #{}
-    ctx definition imports flatMap: [:i |
+    imports := ctx definition imports
+    imports flatMap: [:i |
       n := ctx node: i path
-      repeated := (aliases includes: i alias)
+      earlier := imports takeWhile: [:other | other path =/= i path]
+      repeated := (earlier anySatisfy: [:other | other alias =:= i alias])
         ifTrue: [n fail: #duplicate message: "there is another import file with this name"]
         ifFalse: [#()]
-      aliases := aliases add: i alias
-      found := ctx tree imported
-        at: i alias
-        ifAbsent: ["what is in the repository was not checked, because `ofs` has no network"]
-      taken := found match: [
-        folders :: List ->
-          (SkillSelector folders: folders of: i) collect: [:f | (f splitOn: "/") last];
-        _ -> #()
-      ]
-      clashes := taken flatMap: [:name |
-        other := owners at: name ifAbsent: [nil]
-        owners := owners at: name put: i alias
-        (other isNil or: [other =:= i alias])
-          ifTrue: [#()]
-          ifFalse: [
-            (n child: "skills")
-              fail: "include"
-              rule: #duplicate
-              message: "the import `{other}` has a skill `{name}` too; leave it out of one of them with `exclude`"
-          ]
-      ]
-      contents := found match: [
+      contents := (self contentsOf: i in: ctx) match: [
         why :: String -> n fail: "source" rule: #not_fetched message: why;
-        folders -> self checkSelectorOf: n for: i among: folders taken: taken
+        folders -> self checkSelectorOf: n for: i among: folders
       ]
+      clashes := self clashesOf: n for: i with: earlier in: ctx
       #(repeated, self checkForgeOf: n for: i in: ctx, contents, clashes) flatten
+    ]
+
+  /// The skill folders in the repository of an import, or why they aren't known.
+  class contentsOf: i :: ImportSpec in: ctx :: CheckContext -> List(String) | String =>
+    ctx tree imported
+      at: i alias
+      ifAbsent: ["what is in the repository was not checked, because `ofs` has no network"]
+
+  /// The names of the skills that an import takes, none if they aren't known.
+  class takenBy: i :: ImportSpec in: ctx :: CheckContext -> List(String) =>
+    (self contentsOf: i in: ctx) match: [
+      _ :: String -> #();
+      folders -> (SkillSelector folders: folders of: i) collect: [:f | (f splitOn: "/") last]
+    ]
+
+  class clashesOf: n :: SpecNode
+      for: i :: ImportSpec
+      with: earlier :: List(ImportSpec)
+      in: ctx :: CheckContext -> List(ValidationError) =>
+    others := earlier reject: [:other | other alias =:= i alias]
+    (self takenBy: i in: ctx) flatMap: [:name |
+      other := others detect: [:o | (self takenBy: o in: ctx) includes: name] ifNone: [nil]
+      other isNil
+        ifTrue: [#()]
+        ifFalse: [
+          (n child: "skills")
+            fail: "include"
+            rule: #duplicate
+            message: "the import `{other alias}` has a skill `{name}` too; leave it out of one of them with `exclude`"
+        ]
     ]
 
   class checkForgeOf: n :: SpecNode
@@ -103,9 +113,9 @@ Object subclass: CrossFileCheck
   /// the pen there the skill would be taken.
   class checkSelectorOf: n :: SpecNode
       for: i :: ImportSpec
-      among: folders :: List(String)
-      taken: taken :: List(String) -> List(ValidationError) =>
+      among: folders :: List(String) -> List(ValidationError) =>
     skills := n child: "skills"
+    taken := SkillSelector folders: folders of: i
     unknown := #("include", "exclude") flatMap: [:k |
       (skills has: k)
         ifTrue: [
