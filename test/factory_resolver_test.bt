@@ -238,7 +238,8 @@ TestCase subclass: FactoryResolverTest
     self assert: s inputs equals: "in"
     self assert: s outputs equals: "out"
     self assert: s prompt equals: "do s"
-    self assert: s gates equals: #(GateSpec name: "g" when: "w" prompt: "gp" outputs: "go")
+    gate := GateSpec name: "g" when: "w" prompt: "gp" outputs: "go" answers: #()
+    self assert: s gates equals: #(gate)
     self assert: s to equals: #(EdgeSpec stage: "n" when: nil)
     self assert: s exitChecks equals: #(ExitCheck run: "just ci" in: "r" timeoutMs: 90000)
     self assertFilled: f blueprint unset: #()
