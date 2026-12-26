@@ -1,0 +1,126 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `plugins` under `x-beamtalk`, in `factory.yaml` and in a worker.
+TestCase subclass: PluginsTest
+
+  commit => "0123456789abcdef0123456789abcdef01234567"
+
+  tree: factory worker: worker =>
+    files := #{
+      "factory.yaml" => "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n{factory}",
+      "workers/f/worker.md" => "workerRole: foreman\n{worker}"
+    }
+    FactoryTree new: #{
+      #root => ".",
+      #resources => files keys sort collect: [:path |
+        data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true) unwrap
+        #{#kind => kind, #name => name} := FactoryLoader classify: path
+        Resource kind: kind name: name path: path data: data body: "Do it."
+      ]
+    }
+
+  factory: plugins => "x-beamtalk: \{plugins: {plugins}}"
+
+  errors: plugins worker: worker =>
+    (FactoryResolver resolve: (self tree: (self factory: plugins) worker: worker)) match: [
+      Result ok: _ -> #();
+      Result error: errors ->
+        errors collect: [:e |
+          "{e path}:{e field replaceAll: "x-beamtalk.plugins" with: "P"}:{e rule asString}"
+        ]
+    ]
+
+  errors: plugins => self errors: plugins worker: ""
+
+  testAWorkerHasThePluginsItNames =>
+    declared := "\{one: acme/a@{self commit}, two: \{source: 'gitlab.com:acme/b@{self commit}', path: ./plugins/two/, skills: [x]}, idle: acme/c@{self commit}}"
+    tree := self
+      tree: "codeForges: [github]\n{self factory: declared}"
+      worker: "x-beamtalk: \{plugins: [two, one]}"
+    #[two, one] := (FactoryResolver resolve: tree) unwrap workers first plugins asArray
+    self
+      assert: one
+      equals: (PluginSpec new: #{
+        #name => "one",
+        #codeForge => "github",
+        #owner => "acme",
+        #repo => "a",
+        #commit => self commit
+      }
+      )
+    self
+      assert: two
+      equals: (PluginSpec new: #{
+        #name => "two",
+        #codeForge => "gitlab.com",
+        #owner => "acme",
+        #repo => "b",
+        #commit => self commit,
+        #directory => "plugins/two",
+        #skills => #("x")
+      }
+      )
+    self
+      assert: two place
+      equals: "x-beamtalk.plugins.two"
+    // One that nobody has needs no fetching.
+    needed := (PluginSpec neededBy: tree) collect: [:p | p name]
+    self assert: needed sort equals: #("one", "two")
+
+  testWithoutThemThereAreNone =>
+    f := (FactoryResolver resolve: (self tree: "x-beamtalk: \{}" worker: "x-beamtalk: \{}")) unwrap
+    self assert: f workers first plugins equals: #()
+    self assert: (PluginSpec neededBy: (self tree: "" worker: "")) equals: #()
+
+  testOnlyAFullCommit =>
+    #("acme/a", "acme/a@main", "acme/a@0123456", "acme/a@{self commit uppercase}") do: [:source |
+      self
+        assert: (self errors: "\{one: {source}}")
+        equals: #("factory.yaml:P.one:unsupported")
+      self
+        assert: (self errors: "\{one: \{source: {source}}}")
+        equals: #("factory.yaml:P.one.source:unsupported")
+    ]
+
+  testTheFieldsOfAPlugin =>
+    source := "source: acme/a@{self commit}"
+    #(
+      {"\{path: x}", "P.one.source:required"},
+      {"\{{source}, hooks: x}", "P.one.hooks:unknown_field"},
+      {"\{{source}, path: ../x}", "P.one.path:format"},
+      {"\{{source}, skills: x}", "P.one.skills:type"},
+      {"\{{source}, skills: [a, a]}", "P.one.skills[1]:duplicate"},
+      {"1", "P.one:type"}
+    )
+      do: [:case |
+        {value, expected} := case
+        self assert: (self errors: "\{one: {value}}") equals: #("factory.yaml:{expected}")
+      ]
+    self assert: (self errors: "[]") equals: #("factory.yaml:P:type")
+
+  testTheNameIsThatOfAFolder =>
+    #("One", "a_b", "../x", "worker")
+      do: [:name | self assert: (self errors: "\{{name}: acme/a@{self commit}}") size equals: 1]
+
+  testAWorkerNamesOnlyDeclaredOnes =>
+    declared := "\{one: acme/a@{self commit}}"
+    self
+      assert: (self errors: declared worker: "x-beamtalk: \{plugins: [one, two]}")
+      equals: #("workers/f/worker.md:P[1]:unknown_reference")
+    self
+      assert: (self errors: declared worker: "x-beamtalk: \{plugins: [one, one]}")
+      equals: #("workers/f/worker.md:P[1]:duplicate")
+    self
+      assert: (self errors: declared worker: "x-beamtalk: \{plugin: [one]}")
+      equals: #("workers/f/worker.md:x-beamtalk.plugin:unknown_field")
+    self
+      assert: (self errors: declared worker: "x-beamtalk: \{exitChecks: []}")
+      equals: #("workers/f/worker.md:x-beamtalk.exitChecks:unknown_field")
+
+  testSeveralForgesNeedOneInTheSource =>
+    tree := self
+      tree: "codeForges: [github, gitlab]\n{self factory: "\{one: acme/a@{self commit}}"}"
+      worker: ""
+    errors := (FactoryResolver resolve: tree) error
+    self assert: (errors collect: [:e | e field]) equals: #("x-beamtalk.plugins.one")

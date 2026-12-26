@@ -18,7 +18,7 @@ Object subclass: BeamtalkExtension
 
   /// The keys that may be under it, by place.
   class known -> Dictionary(Symbol, List(String)) =>
-    #{#stage => #("exitChecks")}
+    #{#stage => #("exitChecks"), #factory => #("plugins"), #worker => #("plugins")}
 
   /// The rules for the field in `n`, a mapping that is a `place`.
   class checkIn: n :: SpecNode at: place :: Symbol -> List(ValidationError) =>
@@ -26,11 +26,33 @@ Object subclass: BeamtalkExtension
 
   class check: node :: SpecNode at: place :: Symbol -> List(ValidationError) =>
     node mapping: [:n |
-      #(
-        n allow: (self known at: place),
-        n at: "exitChecks" check: [:v | v list: [:i | ExitCheck check: i] min: 1]
-      ) flatten
+      rules := place match: [
+        #stage -> n at: "exitChecks" check: [:v | v list: [:i | ExitCheck check: i] min: 1];
+        #factory -> n at: "plugins" check: [:v | PluginSpec checkMap: v];
+        #worker -> n at: "plugins" check: [:v | v uniqueList: [:i | i nonBlank]];
+        _ -> #()
+      ]
+      (n allow: (self known at: place)) ++ rules
     ]
+
+  /// The plugins that the factory in `n` declares.
+  class pluginsIn: n :: SpecNode -> List(PluginSpec) =>
+    (self child: "plugins" in: n) match: [
+      nil -> #();
+      plugins -> PluginSpec listFrom: plugins
+    ]
+
+  /// The entries of the worker in `n` that name its plugins.
+  class pluginNodesIn: n :: SpecNode -> List(SpecNode) =>
+    (self child: "plugins" in: n) match: [
+      nil -> #();
+      plugins -> plugins items
+    ]
+
+  class child: name :: String in: n :: SpecNode -> SpecNode | Nil =>
+    (n has: self key) ifFalse: [^nil]
+    extension := n child: self key
+    (extension has: name) ifTrue: [extension child: name] ifFalse: [nil]
 
   /// The `exitChecks` of the stage in `n`, in the order of the file.
   class exitChecksIn: n :: SpecNode -> List(ExitCheck) =>

@@ -162,7 +162,7 @@ TestCase subclass: FactoryResolverTest
     f := self full
     repo := RepositorySpec owner: "o" name: "r" codeForge: "github" deferred: false
     w := f worker: "a"
-    self assertFilled: w unset: #()
+    self assertFilled: w unset: #(#plugins)
     self assert: w path equals: "workers/a/worker.md"
     self assert: w name equals: "a"
     self assert: w description equals: "a worker"

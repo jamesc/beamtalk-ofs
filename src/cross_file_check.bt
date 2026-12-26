@@ -17,7 +17,7 @@ Object subclass: CrossFileCheck
       self checkImports: ctx,
       BlueprintCheck check: ctx,
       self checkForeman: ctx,
-      d workers flatMap: [:w | self checkWorker: w in: ctx],
+      d workers flatMap: [:w | (self checkWorker: w in: ctx) ++ (self checkPluginsOf: w in: ctx)],
       d automations flatMap: [:a | self checkAutomation: a in: ctx],
       d webhooks flatMap: [:w | self checkWebhook: (ctx node: w path)],
       d scorers flatMap: [:s | self checkScorer: s in: ctx],
@@ -32,6 +32,35 @@ Object subclass: CrossFileCheck
     defaults := #("workerDefaults", "agentDefaults", "scorerDefaults")
       flatMap: [:k | n at: k check: [:v | self checkRunner: v in: ctx]]
     (self checkRepositories: (n child: "repositories") items in: ctx factory) ++ defaults
+      ++ (self checkPlugins: n in: ctx)
+
+  /// With several code forges every plugin names one.
+  class checkPlugins: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    ctx factory codeForges size > 1 ifFalse: [^#()]
+    unclear := ctx factory plugins select: [:p | p codeForge isNil]
+    unclear flatMap: [:p |
+      #(
+        ValidationError
+          path: n path
+          field: p place
+          rule: #required
+          message: "needs the code forge in its source, because `codeForges` lists more than one"
+      )
+    ]
+
+  /// Each plugin of a worker is declared in `factory.yaml`.
+  class checkPluginsOf: w :: WorkerSpec in: ctx :: CheckContext -> List(ValidationError) =>
+    ctx hasFactory ifFalse: [^#()]
+    declared := ctx factory plugins collect: [:p | p name]
+    (BeamtalkExtension pluginNodesIn: (ctx node: w path)) flatMap: [:i |
+      (declared includes: i value)
+        ifTrue: [#()]
+        ifFalse: [
+          i
+            fail: #unknown_reference
+            message: "`factory.yaml` declares no such plugin under `{BeamtalkExtension key}.plugins`"
+        ]
+    ]
 
   /// With several code forges every repository names one. No repository is
   /// listed twice; one that still has to name its forge is not compared.
