@@ -6,7 +6,11 @@
 ///
 /// `codeForge` is that of `factory.yaml` where `source` leaves it out, or nil when that has
 /// none. `directory` is the plugin's place in the repository, `""` for the root. `skills`
-/// is nil for all of them. What is in the repository is for the runtime to check.
+/// is nil for all of them.
+///
+/// What is in the repository is for the runtime to check. `files` and `notes` are for what it
+/// makes of that for one worker, so that a `Factory` has all of the worker: what its agent
+/// gets, by path, and what a person should know about it. `ofs` leaves both empty.
 Value subclass: PluginSpec
   field: name :: String = ""
   field: codeForge :: String | Nil = nil
@@ -15,6 +19,8 @@ Value subclass: PluginSpec
   field: commit :: String = ""
   field: directory :: String = ""
   field: skills :: List(String) | Nil = nil
+  field: files :: Dictionary(String, SkillFile) = #{}
+  field: notes :: List(String) = #()
 
   /// The plugins that workers of `tree` have, in as far as its files are valid. A
   /// runtime has to fetch these.
