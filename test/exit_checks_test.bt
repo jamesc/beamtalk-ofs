@@ -17,7 +17,10 @@ TestCase subclass: ExitChecksTest
 
   /// A factory with a nested stage `code` in `build`, whose fields end in these.
   resolve: more build: outer =>
-    FactoryResolver resolve: (self tree: #{
+    FactoryResolver resolve: (self tree: (self filesWith: more build: outer))
+
+  filesWith: more build: outer =>
+    #{
       "factory.yaml" => #(
         "schemaVersion: 0.2.0",
         "name: n",
@@ -42,7 +45,6 @@ TestCase subclass: ExitChecksTest
       "workers/f/worker.md" => "workerRole: foreman",
       "workers/c/worker.md" => "\{}"
     }
-    )
 
   errors: more =>
     (self resolve: more build: "") match: [
@@ -121,3 +123,60 @@ TestCase subclass: ExitChecksTest
 
   testTheRepositoryIsOneOfTheFactory =>
     self assert: (self check: "run: a, in: other") equals: #("X.exitChecks[0].in:unknown_reference")
+
+  // --- The pull request ---
+
+  /// The error for each list of checks, of a stage that goes on to `end`.
+  checks: list => self errors: "x-beamtalk: \{exitChecks: [{list}]}"
+
+  testItWaitsForThePullRequest =>
+    checks := "x-beamtalk: \{exitChecks: [\{run: make}, \{pullRequest: green, timeout: 48h}]}"
+    code := ((self resolve: checks build: "") unwrap blueprint stage: "build") scope stage: "code"
+    self
+      assert: code exitChecks
+      equals: #(ExitCheck run: "make" in: nil timeoutMs: nil)
+    self
+      assert: code pullRequestCheck
+      equals: (PullRequestCheck otherwise: nil timeoutMs: 172800000)
+
+  testItIsTheLastAndTheOnlyOne =>
+    self
+      assert: (self checks: "\{pullRequest: green}, \{run: make}")
+      equals: #("X.exitChecks[0]:exclusive")
+    self
+      assert: (self checks: "\{pullRequest: green}, \{pullRequest: green}")
+      equals: #("X.exitChecks[0]:exclusive")
+
+  testWhatAnEntryForItMayHave =>
+    self
+      assert: (self checks: "\{pullRequest: merged}")
+      equals: #("X.exitChecks[0].pullRequest:enum")
+    self
+      assert: (self checks: "\{pullRequest: green, run: make}")
+      equals: #("X.exitChecks[0].run:unknown_field")
+    self
+      assert: (self checks: "\{pullRequest: green, in: app}")
+      equals: #("X.exitChecks[0].in:unknown_field")
+    self
+      assert: (self checks: "\{pullRequest: green, timeout: 720h}")
+      equals: #()
+    self
+      assert: (self checks: "\{pullRequest: green, timeout: 721h}")
+      equals: #("X.exitChecks[0].timeout:range")
+
+  testTheWayBackIsOneOfTheStagesOwn =>
+    #("end", "build", "nowhere") do: [:stage |
+      self
+        assert: (self checks: "\{pullRequest: green, otherwise: {stage}}")
+        equals: #("X.exitChecks[0].otherwise:unknown_reference")
+    ]
+    files := (self
+      filesWith: "x-beamtalk: \{exitChecks: [\{pullRequest: green, otherwise: code}]}"
+      build: ""
+    )
+    text := (files at: "factory.yaml")
+      replaceAll: "          to: end"
+      with: "          to: [\{stage: code, when: a}, \{stage: end, when: b}]"
+    found := FactoryResolver resolve: (self tree: (files at: "factory.yaml" put: text))
+    code := (found unwrap blueprint stage: "build") scope stage: "code"
+    self assert: code pullRequestCheck otherwise equals: "code"

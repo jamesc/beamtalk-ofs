@@ -32,7 +32,7 @@ Value subclass: ExitCheck
         n require: #("run"),
         n at: "run" check: [:v | self checkRun: v],
         n at: "in" check: [:v | v nonBlank],
-        n at: "timeout" check: [:v | self checkTimeout: v]
+        n at: "timeout" check: [:v | self checkTimeout: v longest: self longestMs text: "24h"]
       ) flatten
     ]
 
@@ -45,12 +45,15 @@ Value subclass: ExitCheck
   class isCommand: text :: String -> Boolean =>
     text matchesRegex: "^[A-Za-z0-9_./+@][A-Za-z0-9_./+@-]*( [A-Za-z0-9_./:=@%+-]+)*\\z"
 
-  class checkTimeout: n :: SpecNode -> List(ValidationError) =>
-    form := "must be a time such as 90s, 60m or 2h, and at most 24h"
+  /// `longest` is `text` in milliseconds.
+  class checkTimeout: n :: SpecNode
+      longest: longest :: Integer
+      text: text :: String -> List(ValidationError) =>
+    form := "must be a time such as 90s, 60m or 2h, and at most {text}"
     n isText ifFalse: [^n fail: #type message: form]
     (self msIn: n value) match: [
       nil -> n fail: #format message: form;
-      ms -> ms <= self longestMs ifTrue: [#()] ifFalse: [n fail: #range message: form]
+      ms -> ms <= longest ifTrue: [#()] ifFalse: [n fail: #range message: form]
     ]
 
   /// The milliseconds in a time such as `90s`, `60m` or `2h`, or nil.

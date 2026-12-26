@@ -250,15 +250,35 @@ stages:
     x-beamtalk:
       exitChecks:
         - run: just ci-changed
-          in: beamtalk    # the name of a repository in factory.yaml; may be left out if there is only one
+          in: beamtalk    # the name of a repository in factory.yaml; may be left out
           timeout: 60m    # 90s, 60m or 2h, at most 24h; may be left out
 ```
 
 `Stage exitChecks` has them as `ExitCheck` values, in the order of the file. They are commands
-that have to pass before the stage's gates and edges come. No shell runs them, so `run` is plain
+that have to pass before the stage's gates and edges come. Without `in` it is for the runtime to say
+where one runs; beamtalk-factory refuses that if a task has several repositories, which also depends
+on the workers' `requiredRepos`. No shell runs them, so `run` is plain
 words with one space between them. Whether a command may run is not for `ofs` to say, nor for
 the definition: beamtalk-factory asks the operator's permissions. **A runtime that doesn't know
 the field leaves the stage without the check.**
+
+The last entry of `exitChecks` can wait for the pull request of the task instead:
+
+```yaml
+stages:
+  verify:
+    to:
+      - {stage: build, when: Something has to be mended.}
+      - {stage: ship, when: Nothing has.}
+    x-beamtalk:
+      exitChecks:
+        - pullRequest: green
+          otherwise: build    # where to go if it isn't, one of the stage's `to`; may be left out
+          timeout: 48h        # how long to wait, at most 720h; may be left out
+```
+
+`Stage pullRequestCheck` has it as a `PullRequestCheck`, or nil. What green means, and which host has the
+pull request, is up to the runtime.
 
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 

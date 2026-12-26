@@ -1,0 +1,42 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// PullRequestCheck — the entry of a stage's `exitChecks` that waits until the pull
+/// request of the task is green, written `pullRequest: green`.
+///
+/// `otherwise` is the stage to go to if it isn't, one of those in the stage's own
+/// `to`, or nil: then the scope's worker chooses. `timeoutMs` is how long to wait, or nil
+/// if the file gives no `timeout`. What green means, and which host has the pull request,
+/// is up to the runtime.
+///
+/// A stage has at most one, and it comes last: whatever else has to pass can change what
+/// is pushed.
+Value subclass: PullRequestCheck
+  field: otherwise :: String | Nil = nil
+  field: timeoutMs :: Integer | Nil = nil
+
+  class key -> String => "pullRequest"
+
+  class fields -> List(String) => #("pullRequest", "otherwise", "timeout")
+
+  /// The longest `timeout`, 30 days.
+  class longestMs -> Integer => 2592000000
+
+  class isIn: node :: SpecNode -> Boolean =>
+    (SpecNode isMapping: node value) and: [node has: self key]
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: self fields,
+        n at: self key check: [:v | v oneOf: #("green")],
+        n at: "otherwise" check: [:v | v nonBlank],
+        n at: "timeout" check: [:v | ExitCheck checkTimeout: v longest: self longestMs text: "720h"]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> PullRequestCheck =>
+    given := n get: "timeout"
+    PullRequestCheck
+      otherwise: (n get: "otherwise")
+      timeoutMs: (given isNil ifTrue: [nil] ifFalse: [ExitCheck msIn: given])

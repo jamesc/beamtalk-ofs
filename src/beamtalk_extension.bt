@@ -6,19 +6,24 @@
 ///
 /// The spec allows fields that start with `x-` and gives them no meaning. Those of
 /// others are let through unseen. This one is ours, so a slip in it is an error and
-/// not ignored: a key that isn't in `known`, and the field itself at a place that
+/// not ignored: a key that isn't in `rulesAt:`, and the field itself at a place that
 /// has none (see `SpecNode allow:`).
 ///
-/// To add a key, put it into `known`, check it in `check:at:`, and if the place is
-/// new, list `key` among the fields that its class allows.
+/// To add a key, put it into `rulesAt:` with its rules, and if the place is new, list
+/// `key` among the fields that its class allows.
 Object subclass: BeamtalkExtension
 
   /// The field's name.
   class key -> String => "x-beamtalk"
 
-  /// The keys that may be under it, by place.
-  class known -> Dictionary(Symbol, List(String)) =>
-    #{#stage => #("exitChecks"), #factory => #("plugins"), #worker => #("plugins")}
+  /// The keys that may be under it at `place`, each with the rules for its value.
+  class rulesAt: place :: Symbol -> Dictionary(String, Block(SpecNode, List(ValidationError))) =>
+    place match: [
+      #stage -> #{"exitChecks" => [:v | self checkExitChecks: v]};
+      #factory -> #{"plugins" => [:v | PluginSpec checkMap: v]};
+      #worker -> #{"plugins" => [:v | v uniqueList: [:i | i nonBlank]]};
+      _ -> #{}
+    ]
 
   /// The rules for the field in `n`, a mapping that is a `place`.
   class checkIn: n :: SpecNode at: place :: Symbol -> List(ValidationError) =>
@@ -26,13 +31,24 @@ Object subclass: BeamtalkExtension
 
   class check: node :: SpecNode at: place :: Symbol -> List(ValidationError) =>
     node mapping: [:n |
-      rules := place match: [
-        #stage -> n at: "exitChecks" check: [:v | v list: [:i | ExitCheck check: i] min: 1];
-        #factory -> n at: "plugins" check: [:v | PluginSpec checkMap: v];
-        #worker -> n at: "plugins" check: [:v | v uniqueList: [:i | i nonBlank]];
-        _ -> #()
+      rules := self rulesAt: place
+      (n allow: rules keys sort)
+        ++ (rules keys sort flatMap: [:name | n at: name check: (rules at: name)])
+    ]
+
+  /// Each is a command, or `pullRequest: green` as the last.
+  class checkExitChecks: node :: SpecNode -> List(ValidationError) =>
+    each := node
+      list: [:i |
+        (PullRequestCheck isIn: i) ifTrue: [PullRequestCheck check: i] ifFalse: [ExitCheck check: i]
       ]
-      (n allow: (self known at: place)) ++ rules
+      min: 1
+    each isEmpty ifFalse: [^each]
+    early := (node items take: node items size - 1) select: [:i | PullRequestCheck isIn: i]
+    early flatMap: [:i |
+      i
+        fail: #order
+        message: "the check of the pull request has to be the last, and the only one of its kind"
     ]
 
   /// The plugins that the factory in `n` declares.
@@ -54,11 +70,18 @@ Object subclass: BeamtalkExtension
     extension := n child: self key
     (extension has: name) ifTrue: [extension child: name] ifFalse: [nil]
 
-  /// The `exitChecks` of the stage in `n`, in the order of the file.
+  /// The commands among the `exitChecks` of the stage in `n`, in the order of the file.
   class exitChecksIn: n :: SpecNode -> List(ExitCheck) =>
-    (self exitCheckNodesIn: n) collect: [:i | ExitCheck from: i]
+    (self exitCheckNodesIn: n) reject: [:i | PullRequestCheck isIn: i]
+      |> collect: [:i | ExitCheck from: i]
+
+  /// The one for the pull request, or nil.
+  class pullRequestCheckIn: n :: SpecNode -> PullRequestCheck | Nil =>
+    found := (self exitCheckNodesIn: n) select: [:i | PullRequestCheck isIn: i]
+    found isEmpty ifTrue: [nil] ifFalse: [PullRequestCheck from: found first]
 
   class exitCheckNodesIn: n :: SpecNode -> List(SpecNode) =>
-    (n has: self key) ifFalse: [^#()]
-    extension := n child: self key
-    (extension has: "exitChecks") ifTrue: [(extension child: "exitChecks") items] ifFalse: [#()]
+    (self child: "exitChecks" in: n) match: [
+      nil -> #();
+      checks -> checks items
+    ]
