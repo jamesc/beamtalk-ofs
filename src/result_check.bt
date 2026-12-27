@@ -117,10 +117,12 @@ Object subclass: ResultCheck
       at: "after"
       check: [:v |
         (gates includes: v value)
-          ifFalse: [^v fail: #unknown_reference message: "this stage has no gate with this name"]
-        gate isNil
-          ifTrue: [#()]
-          ifFalse: [v fail: #exclusive message: "a verdict after a gate can't lead to a gate"]
+          ifTrue: [
+            gate isNil
+              ifTrue: [#()]
+              ifFalse: [v fail: #exclusive message: "a verdict after a gate can't lead to a gate"]
+          ]
+          ifFalse: [v fail: #unknown_reference message: "this stage has no gate with this name"]
       ]
     #(
       leads,

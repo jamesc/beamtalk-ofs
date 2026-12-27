@@ -153,6 +153,16 @@ TestCase subclass: StageResultTest
     )
       do: [:each | self assert: (self errors: each first) equals: #(each last)]
 
+  /// One mistake in a verdict doesn't hide the others.
+  testAllMistakesInAVerdictAreNamed =>
+    self
+      assert: (self errors: "a: stage:next, b: end, c: gate:g, d: \{to: stage:x, after: h, checks: [\{run: just ci, in: web}]}"
+      )
+      equals: #(
+        "T.R.verdicts.d.to:unknown_reference", "T.R.verdicts.d.after:unknown_reference",
+        "T.R.verdicts.d.checks[0].in:unknown_reference"
+      )
+
   /// A way or a gate that no verdict leads to is a slip.
   testNothingIsLeftWithoutAVerdict =>
     self assert: (self errors: "a: stage:next, c: gate:g") equals: #("T.to[1].stage:unreachable")
