@@ -150,8 +150,10 @@ Object subclass: BlueprintCheck
 
   // --- What is written to an issue ---
 
-  /// The stage that one names is a leaf, whose output is that of one worker, and comes before
-  /// the stage that writes. `duplicate` is one of its gates. `stages` are all of the blueprint.
+  /// The stage that one names is another one and a leaf, so that its output is that of one worker.
+  /// `duplicate` is one of its gates. `stages` are all of the blueprint. That it has run by then
+  /// can't be told from the file, as the edges are chosen while a task runs: that is up to the
+  /// runtime.
   class checkIssueWrites: stages :: List(Array) -> List(ValidationError) =>
     stages flatMap: [:entry |
       #[own, stage] := entry

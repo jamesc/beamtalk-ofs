@@ -350,7 +350,7 @@ other. **A runtime that doesn't know the field waits for that answer.**
 ```
 
 `Stage issueWrite` has it as an `IssueWrite`, or nil. It has either `proposal` or `plan`, and each names another
-stage of the blueprint that has a `prompt`. The tracker, the form of a proposal, and what may be changed are up to the runtime.
+stage of the blueprint that has a `prompt`. Whether that has run by then isn't checked here. The tracker, the form of a proposal, and what may be changed are up to the runtime.
 
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 
