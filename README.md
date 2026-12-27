@@ -314,6 +314,25 @@ doesn't know the field only shows no buttons.** Each is one line of at most 80 c
 reads some words as other values than text, such as `true`, so put those in quotes. An
 answer with a comma in it needs quotes too, or it is read as two answers.
 
+A gate can also lead on by itself **once the pull request of the task is merged:**
+
+```yaml
+stages:
+  ship:
+    to:
+      - {stage: build, when: Something has to change.}
+      - {stage: end, when: It was merged or dropped.}
+    gates:
+      merge:
+        prompt: Merge the pull request, or say what has to change.
+        outputs: That it was merged or dropped, or what has to change.
+        x-beamtalk:
+          whenMerged: end    # one of the stage's `to`
+```
+
+`GateSpec whenMerged` has it, or nil. The question stays open meanwhile, and a person can answer it as any
+other. **A runtime that doesn't know the field waits for that answer.**
+
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 
 ```yaml
