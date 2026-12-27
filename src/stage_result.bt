@@ -1,0 +1,59 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// StageResult — the form in which a stage says that it is done, from `x-beamtalk: result`.
+///
+/// `verdicts` are all that it can say, in the order of the file. `gives` is what else it hands
+/// over: a `task`, a `plan`, `commits` or `findings`. It is nil for a stage that has stages,
+/// which takes over the verdict of its last one, and for one that the runtime does itself.
+/// `ask` is one more question for whoever checks the result.
+///
+/// `stuck` can be said at every stage, so none may list it. What the fields of a result are,
+/// and who checks it, is up to the runtime.
+Value subclass: StageResult
+  field: gives :: String | Nil = nil
+  field: verdicts :: List(StageVerdict) = #()
+  field: ask :: String | Nil = nil
+
+  class key -> String => "result"
+
+  class kinds -> List(String) => #("task", "plan", "commits", "findings")
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("gives", "verdicts", "ask"),
+        n require: #("verdicts"),
+        n at: "gives" check: [:v | v oneOf: self kinds],
+        n at: "ask" check: [:v | v nonBlank],
+        n at: "verdicts" check: [:v | self checkVerdicts: v]
+      ) flatten
+    ]
+
+  class checkVerdicts: node :: SpecNode -> List(ValidationError) =>
+    each := node entries: [:name :n | (self checkName: name at: n) ++ (StageVerdict check: n)]
+    (each isEmpty and: [node isEmptyMapping])
+      ifTrue: [node fail: #range message: "must have at least 1 entry"]
+      ifFalse: [each]
+
+  class checkName: name :: String at: n :: SpecNode -> List(ValidationError) =>
+    name =:= "stuck"
+      ifTrue: [^n fail: #exclusive message: "every stage has the verdict `stuck` already"]
+    (name matchesRegex: "^[a-z][a-z0-9-]\{0,39}\\z")
+      ifTrue: [#()]
+      ifFalse: [
+        n
+          fail: #format
+          message: "the name of a verdict must be at most 40 lower-case letters, digits and `-`, a letter first"
+      ]
+
+  /// `owner` is the stage that has the result in `n`.
+  class from: n :: SpecNode of: owner :: SpecNode -> StageResult =>
+    StageResult
+      gives: (n get: "gives")
+      verdicts: ((n child: "verdicts") entriesInFileOrder collect: [:entry |
+        #[name, verdict] := entry
+        StageVerdict named: name from: verdict of: owner
+      ]
+      )
+      ask: (n get: "ask")

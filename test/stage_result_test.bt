@@ -1,0 +1,266 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The `result` of a stage: its verdicts, where they lead, and their checks.
+TestCase subclass: StageResultTest
+
+  resolve: stages =>
+    files := #{
+      "factory.yaml" => #(
+        "schemaVersion: 0.2.0", "name: n", "repositories: [\{owner: o, name: app}]",
+        "workerDefaults: \{model: m}", "blueprint:", "  worker: f", "  start: \{to: triage}",
+        "  stages:", stages
+      ) join: "\n",
+      "workers/f/worker.md" => "workerRole: foreman",
+      "workers/c/worker.md" => "\{}",
+      "workers/t/worker.md" => "\{}"
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          // As the loader does, which keeps the order of the file.
+          data := (YamlFile parseOrdered: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name, #markdown => markdown} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: (markdown ifTrue: ["Do it."])
+        ]
+      }
+      )
+
+  /// One stage `triage` with these ways, gates and result, and a stage `next`.
+  one: to gates: gates result: result =>
+    self resolve: (#(
+      "    triage:",
+      "      worker: t",
+      "      prompt: p",
+      (gates isNil ifTrue: [""] ifFalse: ["      gates: \{{gates}}"]),
+      "      to: [{to}]",
+      "      x-beamtalk: \{result: \{{result}}}",
+      "    next: \{worker: c, prompt: p, to: end}"
+    ) join: "\n"
+    )
+
+  errorsOf: made =>
+    made match: [
+      Result ok: _ -> #();
+      Result error: errors ->
+        errors collect: [:e |
+          "{(e field replaceAll: "blueprint.stages.triage" with: "T") replaceAll: "x-beamtalk.result" with: "R"}:{e rule asString}"
+        ]
+    ]
+
+  gates -> String => "g: \{when: unsure, prompt: p, outputs: o}"
+
+  ways -> String => "\{stage: next, when: go on}, \{stage: end, when: nothing}"
+
+  /// The errors of a stage that gives `task`, with these verdicts.
+  errors: verdicts => self errors: verdicts given: "gives: task"
+
+  errors: verdicts given: given =>
+    self errorsOf: (self
+      one: self ways
+      gates: self gates
+      result: "{given isEmpty ifTrue: [""] ifFalse: [given ++ ", "]}verdicts: \{{verdicts}}"
+    )
+
+  /// With a gate inside, an answer that leads elsewhere, and a stage of the runtime's own.
+  scoped -> String =>
+    #(
+      "    triage:", "      worker: t", "      start: \{to: look}",
+      "      to: [\{stage: end, when: nothing}, \{stage: build, when: go on}]",
+      "      x-beamtalk: \{result: \{verdicts: \{clear: stage:build, closed: end, has: end}}}",
+      "      stages:", "        look:", "          worker: t", "          prompt: p",
+      "          gates: \{duplicate: \{when: the same, prompt: p, outputs: o}}",
+      "          to: [\{stage: end, when: it is there}, \{stage: record, when: anything else}]",
+      "          x-beamtalk:", "            result:", "              gives: task",
+      "              verdicts:",
+      "                clear: \{to: stage:record, when: it can be planned}",
+      "                has: end", "                duplicate: gate:duplicate",
+      "                closed: \{to: stage:record, after: duplicate, when: yes it is}",
+      "        record: \{worker: c, prompt: p, to: end}", "    build:", "      worker: c",
+      "      prompt: p", "      to: [\{stage: triage, when: wrong}, \{stage: end, when: merged}]",
+      "      x-beamtalk:", "        result:", "          gives: findings",
+      "          ask: Is it so?", "          verdicts:", "            mend:",
+      "              to: stage:triage", "            clean:", "              to: end",
+      "              when: all is well", "              checks:",
+      "                - \{run: just ci, in: app, timeout: 5m}",
+      "                - \{pullRequest: green, otherwise: triage, whenMerged: end, timeout: 72h}"
+    ) join: "\n"
+
+  testVerdictsAreInTheResolvedStage =>
+    f := (self resolve: self scoped) unwrap
+    triage := f blueprint stage: "triage"
+    self
+      assert: triage result gives
+      equals: nil
+    self
+      assert: (triage result verdicts collect: [:v | #[v name, v stage]])
+      equals: #(#["clear", "build"], #["closed", "end"], #["has", "end"])
+    look := (triage scope stage: "look") result
+    self
+      assert: look gives
+      equals: "task"
+    self
+      assert: (look verdicts collect: [:v | #[v name, v stage, v gate, v when, v after]])
+      equals: #(
+        #["clear", "record", nil, "it can be planned", nil],
+        #["has", "end", nil, "it is there", nil],
+        #["duplicate", nil, "duplicate", "the same", nil],
+        #["closed", "record", nil, "yes it is", "duplicate"]
+      )
+    self
+      assert: (triage scope stage: "record") result
+      equals: nil
+    build := (f blueprint stage: "build") result
+    self assert: build ask equals: "Is it so?"
+    #[mend, clean] := build verdicts asArray
+    self
+      assert: mend when
+      equals: "wrong"
+    self
+      assert: mend checks
+      equals: #()
+    self
+      assert: mend pullRequestCheck
+      equals: nil
+    self
+      assert: clean checks
+      equals: #(ExitCheck run: "just ci" in: "app" timeoutMs: 300000)
+    self
+      assert: clean pullRequestCheck
+      equals: (PullRequestCheck otherwise: "triage" timeoutMs: 259200000 whenMerged: "end")
+
+  testEachVerdictLeadsToAWayOrAGate =>
+    self assert: (self errors: "a: stage:next, b: end, c: gate:g") equals: #()
+    #(
+      #("a: next, b: end, c: gate:g", "T.R.verdicts.a:format"),
+      #(
+        "a: stage:nowhere, b: \{to: stage:next}, c: end, d: gate:g",
+        "T.R.verdicts.a:unknown_reference"
+      ),
+      #("a: stage:next, b: end, c: gate:g, d: gate:h", "T.R.verdicts.d:unknown_reference"),
+      #(
+        "a: stage:next, b: end, c: gate:g, d: \{to: end, after: h}",
+        "T.R.verdicts.d.after:unknown_reference"
+      ),
+      #("a: stage:next, b: end, c: \{to: gate:g, after: g}", "T.R.verdicts.c.after:exclusive"),
+      #("a: stage:next, b: end, c: gate:g, stuck: end", "T.R.verdicts.stuck:exclusive"),
+      #("a: stage:next, b: end, c: gate:g, D: end", "T.R.verdicts.D:format"),
+      #("a: \{to: stage:next, then: x}, b: end, c: gate:g", "T.R.verdicts.a.then:unknown_field"),
+      #("a: \{when: x}", "T.R.verdicts.a.to:required"),
+      #("", "T.R.verdicts:range")
+    )
+      do: [:each | self assert: (self errors: each first) equals: #(each last)]
+
+  /// A way or a gate that no verdict leads to is a slip.
+  testNothingIsLeftWithoutAVerdict =>
+    self assert: (self errors: "a: stage:next, c: gate:g") equals: #("T.to[1].stage:unreachable")
+    self assert: (self errors: "a: stage:next, b: end") equals: #("T.gates.g:unreachable")
+    byCheck := "a: \{to: stage:next, checks: [\{pullRequest: green, whenMerged: end}]}, c: gate:g"
+    self assert: (self errors: byCheck) equals: #()
+    made := self
+      one: self ways
+      gates: "g: \{when: w, prompt: p, outputs: o, x-beamtalk: \{whenMerged: end}}"
+      result: "gives: task, verdicts: \{a: stage:next, c: gate:g}"
+    self assert: (self errorsOf: made) equals: #()
+
+  testTheKindOfAResult =>
+    rest := "a: stage:next, b: end, c: gate:g"
+    self assert: (self errors: rest given: "gives: prose") equals: #("T.R.gives:enum")
+    self assert: (self errors: rest given: "gives: plan, ask: ' '") equals: #("T.R.ask:type")
+    self assert: (self errors: rest given: "gives: findings") equals: #("T.R.verdicts:enum")
+    fixed := "clean: stage:next, mend: end, c: \{to: end, after: g, when: w}"
+    self
+      assert: (self errorsOf: (self
+        one: self ways
+        gates: nil
+        result: "gives: findings, verdicts: \{clean: stage:next, mend: end}"
+      )
+      )
+      equals: #()
+    // No verdict opens the gate, as only an answer there leads to the third.
+    self
+      assert: (self errors: fixed given: "gives: findings")
+      equals: #("T.gates.g:unreachable")
+
+  /// The agent has to read what each of its verdicts means.
+  testAVerdictSaysWhatItMeans =>
+    made := self
+      one: "\{stage: next, when: x}"
+      gates: nil
+      result: "gives: plan, verdicts: \{a: stage:next}"
+    self assert: (self errorsOf: made) equals: #()
+    plain := self scoped
+      replaceAll: "to: [\{stage: triage, when: wrong}, \{stage: end, when: merged}]"
+      with: "to: end"
+    found := self errorsOf: (self resolve: plain)
+    self assert: (found includes: "blueprint.stages.build.R.verdicts.mend.to:unknown_reference")
+    simple := #(
+      "    triage:", "      worker: t", "      prompt: p", "      to: end",
+      "      x-beamtalk: \{result: \{gives: commits, verdicts: \{done: end}}}"
+    ) join: "\n"
+    self assert: (self errorsOf: (self resolve: simple)) equals: #("T.R.verdicts.done:required")
+
+  testAStageWithStagesTakesOverTheirVerdicts =>
+    of := [:from :to | self errorsOf: (self resolve: (self scoped replaceAll: from with: to))]
+    outer := "verdicts: \{clear: stage:build, closed: end, has: end}"
+    self
+      assert: (of value: "nothing here" value: "")
+      equals: #()
+    self
+      assert: (of value: outer value: "verdicts: \{clear: stage:build, closed: end}")
+      equals: #("T.R.verdicts.has:required")
+    self
+      assert: (of
+        value: outer
+        value: "verdicts: \{clear: stage:build, closed: end, has: end, other: end}"
+      )
+      equals: #("T.R.verdicts.other:unknown_reference")
+    self
+      assert: (of value: outer value: "gives: task, {outer}")
+      equals: #("T.R.gives:exclusive")
+
+  testChecksOfAVerdict =>
+    of := [:check | self errors: "a: \{to: stage:next, checks: [{check}]}, b: end, c: gate:g"]
+    self
+      assert: (of value: "\{run: just ci, in: app}")
+      equals: #()
+    self
+      assert: (self errors: "a: \{to: stage:next, checks: []}, b: end, c: gate:g")
+      equals: #("T.R.verdicts.a.checks:range")
+    self
+      assert: (of value: "\{run: just ci, in: web}")
+      equals: #("T.R.verdicts.a.checks[0].in:unknown_reference")
+    self
+      assert: (of value: "\{pullRequest: green, whenMerged: web}")
+      equals: #("T.R.verdicts.a.checks[0].whenMerged:unknown_reference")
+    self
+      assert: (of value: "\{pullRequest: green}, \{run: just ci}")
+      equals: #("T.R.verdicts.a.checks[0]:exclusive")
+    // A stage of the runtime's own gives nothing that could be checked.
+    self
+      assert: (self
+        errors: "a: \{to: stage:next, checks: [\{run: just ci}]}, b: end, c: gate:g"
+        given: ""
+      )
+      equals: #("T.R.verdicts.a.checks:exclusive")
+
+  /// Today's checks stay what they are: beside a result they are refused, and only a check of a
+  /// verdict can say what happens on a merge.
+  testExitChecksStayForStagesWithoutAResult =>
+    checks := ", exitChecks: [\{pullRequest: green}]"
+    base := "    triage: \{worker: t, prompt: p, to: \{TO}, x-beamtalk: \{EXT}}"
+    of := [:ext |
+      self errorsOf: (self resolve: ((base replaceAll: "\{TO}" with: "[\{stage: end, when: w}]")
+        replaceAll: "\{EXT}"
+        with: "\{{ext}}"
+      )
+      )
+    ]
+    self
+      assert: (of value: "result: \{gives: plan, verdicts: \{a: end}}{checks}")
+      equals: #("T.x-beamtalk.exitChecks:exclusive")
+    self
+      assert: (of value: "exitChecks: [\{pullRequest: green, whenMerged: end}]")
+      equals: #("T.x-beamtalk.exitChecks[0].whenMerged:unknown_field")

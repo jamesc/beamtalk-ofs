@@ -23,7 +23,8 @@ Object subclass: BeamtalkExtension
         #{
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
           "exitChecks" => [:v | self checkExitChecks: v],
-          IssueWrite key => [:v | IssueWrite check: v]
+          IssueWrite key => [:v | IssueWrite check: v],
+          StageResult key => [:v | StageResult check: v]
         };
       #gate ->
         #{
@@ -60,9 +61,15 @@ Object subclass: BeamtalkExtension
 
   /// Each is a command, or `pullRequest: green` as the last.
   class checkExitChecks: node :: SpecNode -> List(ValidationError) =>
+    self checkExitChecks: node fields: PullRequestCheck fields
+
+  /// `fields` are those that the check of the pull request can have here.
+  class checkExitChecks: node :: SpecNode fields: fields :: List(String) -> List(ValidationError) =>
     each := node
       list: [:i |
-        (PullRequestCheck isIn: i) ifTrue: [PullRequestCheck check: i] ifFalse: [ExitCheck check: i]
+        (PullRequestCheck isIn: i)
+          ifTrue: [PullRequestCheck check: i fields: fields]
+          ifFalse: [ExitCheck check: i]
       ]
       min: 1
     each isEmpty ifFalse: [^each]
@@ -137,6 +144,16 @@ Object subclass: BeamtalkExtension
 
   class issueNodeIn: n :: SpecNode -> SpecNode | Nil =>
     self child: IssueWrite key in: n
+
+  /// The form in which the stage in `n` says that it is done, or nil.
+  class resultIn: n :: SpecNode -> StageResult | Nil =>
+    (self resultNodeIn: n) match: [
+      nil -> nil;
+      result -> StageResult from: result of: n
+    ]
+
+  class resultNodeIn: n :: SpecNode -> SpecNode | Nil =>
+    self child: StageResult key in: n
 
   /// The `entryChecks` of the stage in `n`, in the order of the file.
   class entryChecksIn: n :: SpecNode -> List(ExitCheck) =>

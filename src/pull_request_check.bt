@@ -9,15 +9,22 @@
 /// if the file gives no `timeout`. What green means, and which host has the pull request,
 /// is up to the runtime.
 ///
+/// `whenMerged` is the stage to go to if somebody merges it meanwhile, or nil. Only a check of
+/// a verdict can have it.
+///
 /// A stage has at most one, and it comes last: whatever else has to pass can change what
 /// is pushed.
 Value subclass: PullRequestCheck
   field: otherwise :: String | Nil = nil
   field: timeoutMs :: Integer | Nil = nil
+  field: whenMerged :: String | Nil = nil
 
   class key -> String => "pullRequest"
 
   class fields -> List(String) => #("pullRequest", "otherwise", "timeout")
+
+  /// Those of one under a verdict.
+  class verdictFields -> List(String) => self fields add: "whenMerged"
 
   /// The longest `timeout`, 30 days.
   class longestMs -> Integer => 2592000000
@@ -25,12 +32,13 @@ Value subclass: PullRequestCheck
   class isIn: node :: SpecNode -> Boolean =>
     (SpecNode isMapping: node value) and: [node has: self key]
 
-  class check: node :: SpecNode -> List(ValidationError) =>
+  class check: node :: SpecNode fields: fields :: List(String) -> List(ValidationError) =>
     node mapping: [:n |
       #(
-        n allow: self fields,
+        n allow: fields,
         n at: self key check: [:v | v oneOf: #("green")],
         n at: "otherwise" check: [:v | v nonBlank],
+        n at: "whenMerged" check: [:v | v nonBlank],
         n at: "timeout" check: [:v | ExitCheck checkTimeout: v longest: self longestMs text: "720h"]
       ) flatten
     ]
@@ -40,3 +48,4 @@ Value subclass: PullRequestCheck
     PullRequestCheck
       otherwise: (n get: "otherwise")
       timeoutMs: (given isNil ifTrue: [nil] ifFalse: [ExitCheck msIn: given])
+      whenMerged: (n get: "whenMerged")
