@@ -8,7 +8,8 @@
 /// worker. `requiredRepos` has the code forge of each repository filled in from
 /// `factory.yaml`. `skills` are those the worker sees, ordered by name: the
 /// shared ones and its own, its own winning where both have a name. `plugins` are those it
-/// names under `x-beamtalk`, in that order; see `BeamtalkExtension`.
+/// names under `x-beamtalk`, in that order; see `BeamtalkExtension`. `toDoList` is from there
+/// too: whether the runtime should ask its agent to keep a to-do list.
 Value subclass: Worker
   field: path :: String = ""
   field: name :: String = ""
@@ -20,3 +21,4 @@ Value subclass: Worker
   field: prompt :: String = ""
   field: skills :: List(Skill) = #()
   field: plugins :: List(PluginSpec) = #()
+  field: toDoList :: Boolean = false

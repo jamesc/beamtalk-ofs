@@ -1,0 +1,37 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `toDoList` under `x-beamtalk` in a worker.
+TestCase subclass: ToDoListTest
+
+  resolve: extension =>
+    files := #{
+      "factory.yaml" => "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n",
+      "workers/f/worker.md" => "workerRole: foreman\n{extension}"
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: "Do it."
+        ]
+      }
+      )
+
+  wanted: extension => (self resolve: extension) unwrap workers first toDoList
+
+  testItIsOffUnlessTheWorkerWantsIt =>
+    #("", "x-beamtalk: \{}", "x-beamtalk: \{toDoList: false}")
+      do: [:each | self deny: (self wanted: each)]
+    self assert: (self wanted: "x-beamtalk: \{toDoList: true}")
+
+  testOnlyYesOrNo =>
+    #("1", "'true'", "[]", "null") do: [:value |
+      errors := (self resolve: "x-beamtalk: \{toDoList: {value}}") error
+      self
+        assert: (errors collect: [:e | "{e path}:{e field}:{e rule asString}"])
+        equals: #("workers/f/worker.md:x-beamtalk.toDoList:type")
+    ]

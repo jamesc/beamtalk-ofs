@@ -16,6 +16,8 @@ Value subclass: WorkerSpec
   field: prompt :: String = ""
   /// The names of its plugins, from `x-beamtalk`.
   field: plugins :: List(String) = #()
+  /// Whether its agent is to keep a to-do list, from there too.
+  field: toDoList :: Boolean = false
 
   /// Each `workerRole` and its symbol.
   class roles -> Dictionary(String, Symbol) =>
@@ -78,5 +80,6 @@ Value subclass: WorkerSpec
       #settings => SettingsSpec from: n,
       #requiredRepos => RepositorySpec listFrom: n at: "requiredRepos",
       #prompt => r body ifNil: [""],
-      #plugins => (BeamtalkExtension pluginNodesIn: n) collect: [:i | i value]
+      #plugins => (BeamtalkExtension pluginNodesIn: n) collect: [:i | i value],
+      #toDoList => BeamtalkExtension toDoListIn: n
     }
