@@ -369,6 +369,14 @@ where it leads and what has to pass before it counts:
               checks:                   # as `exitChecks`; one for the pull request can say where a merge leads
                 - {pullRequest: green, otherwise: build, whenMerged: end, timeout: 72h}
             mend: stage:build           # the short form; `when` is then that of the way or the gate
+    plan:
+      # as usual, with a gate `decide`, and:
+      x-beamtalk:
+        result:
+          gives: plan
+          verdicts:
+            ready: stage:build
+            undecided: gate:decide
             dropped: {to: end, after: decide}   # only an answer at the gate `decide` can lead here
 ```
 
@@ -376,6 +384,7 @@ where it leads and what has to pass before it counts:
 
 - Each way and each gate of the stage needs something that leads to it, and each verdict a way or a gate that is there.
 - A stage with stages takes over the verdict of its last one. So it lists those that can leave it, without `gives`, `ask` or `checks`.
+  If it has gates of its own, it can also have verdicts with `after`.
 - Without `gives` it is a stage that the runtime does itself, and has no checks.
 - With `findings` the verdicts are `clean` and `mend`, and besides them only those with `after`.
 - `stuck` is a verdict that every stage has, so none can list it.

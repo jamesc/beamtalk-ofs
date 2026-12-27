@@ -50,9 +50,12 @@ Object subclass: ResultCheck
       ]
 
   /// The verdicts of a stage with stages are those that one of its stages has, and each that
-  /// leads out of it is among them.
+  /// leads out of it is among them. One with `after` is none of these: it comes from an answer
+  /// at a gate of the stage with stages itself.
   class checkInner: n :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
-    outer := (n child: "verdicts") value keys
+    outer := (n child: "verdicts") entries
+      reject: [:e | (e last isText) not and: [e last has: "after"]]
+    names := outer collect: [:e | e first]
     inner := (BlueprintCheck stagesOf: stage) flatMap: [:s |
       (BeamtalkExtension resultNodeIn: s) match: [
         nil -> #();
@@ -60,9 +63,10 @@ Object subclass: ResultCheck
       ]
     ]
     known := inner collect: [:e | e first]
-    leaving := inner select: [:e | (StageVerdict targetIn: e last) value =:= "end"]
+    leaving := inner
+      select: [:e | (StageVerdict stageOf: (StageVerdict targetIn: e last) value) =:= "end"]
       |> collect: [:e | e first]
-    unknown := (n child: "verdicts") entries flatMap: [:e |
+    unknown := outer flatMap: [:e |
       (known includes: e first)
         ifTrue: [#()]
         ifFalse: [
@@ -71,7 +75,7 @@ Object subclass: ResultCheck
             message: "no stage inside this one has a verdict with this name"
         ]
     ]
-    missing := (leaving unique reject: [:name | outer includes: name]) flatMap: [:name |
+    missing := (leaving unique reject: [:name | names includes: name]) flatMap: [:name |
       (n child: "verdicts")
         fail: name
         rule: #required

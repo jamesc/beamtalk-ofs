@@ -220,6 +220,36 @@ TestCase subclass: StageResultTest
     self
       assert: (of value: outer value: "gives: task, {outer}")
       equals: #("T.R.gives:exclusive")
+    // `stage:end` leads out of it as `end` does.
+    self
+      assert: (of value: "                has: end" value: "                has: stage:end")
+      equals: #()
+    both := (self scoped
+      replaceAll: "                has: end"
+      with: "                has: stage:end"
+    ) replaceAll: outer with: "verdicts: \{clear: stage:build, closed: end}"
+    self assert: (self errorsOf: (self resolve: both)) equals: #("T.R.verdicts.has:required")
+
+  /// An answer at a gate of its own leads to a verdict that no stage inside has.
+  testAStageWithStagesCanHaveAGateOfItsOwn =>
+    gated := [:verdicts |
+      self errorsOf: (self resolve: ((self scoped
+        replaceAll: "      start: \{to: look}"
+        with: "      start: \{to: look}\n      gates: \{ok: \{prompt: p, outputs: o}}"
+      )
+        replaceAll: "verdicts: \{clear: stage:build, closed: end, has: end}"
+        with: "verdicts: \{{verdicts}}"
+      )
+      )
+    ]
+    own := "yes: \{to: stage:build, after: ok}"
+    self
+      assert: (gated value: "clear: gate:ok, closed: end, has: end, {own}")
+      equals: #()
+    // One that only an answer leads to isn't where a stage inside can end.
+    self
+      assert: (gated value: "clear: gate:ok, closed: end, has: \{to: end, after: ok}, {own}")
+      equals: #("T.R.verdicts.has:required")
 
   testChecksOfAVerdict =>
     of := [:check | self errors: "a: \{to: stage:next, checks: [{check}]}, b: end, c: gate:g"]
