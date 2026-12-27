@@ -219,3 +219,15 @@ TestCase subclass: ExitChecksTest
     found := FactoryResolver resolve: (self tree: (files at: "factory.yaml" put: text))
     code := (found unwrap blueprint stage: "build") scope stage: "code"
     self assert: code pullRequestCheck otherwise equals: "code"
+
+  /// The errors of a gate that leads there once the pull request is merged.
+  merged: way =>
+    (self errors: "gates: \{ok: \{prompt: p, outputs: o, x-beamtalk: \{whenMerged: {way}}}}")
+      collect: [:e |
+        e replaceAll: "blueprint.stages.build.stages.code.gates.ok.x-beamtalk" with: "X"
+      ]
+
+  testWhereAGateLeadsIsOneOfTheStagesOwn =>
+    self assert: (self merged: "end") equals: #()
+    #("code", "build", "nowhere")
+      do: [:way | self assert: (self merged: way) equals: #("X.whenMerged:unknown_reference")]

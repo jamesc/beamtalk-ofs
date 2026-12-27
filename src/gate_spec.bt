@@ -5,13 +5,15 @@
 ///
 /// `when` is the condition that opens it, in prose, or nil when it always
 /// opens. `outputs` describes the answers that later edges may refer to. `answers` are
-/// those that the author has named, from `x-beamtalk`; see `BeamtalkExtension`.
+/// those that the author has named, and `whenMerged` is the stage to go to, or `end`, once the
+/// pull request of the task is merged, or nil; both are from `x-beamtalk`, see `BeamtalkExtension`.
 Value subclass: GateSpec
   field: name :: String = ""
   field: when :: String | Nil = nil
   field: prompt :: String = ""
   field: outputs :: String = ""
   field: answers :: List(String) = #()
+  field: whenMerged :: String | Nil = nil
 
   /// The rules for a stage's `gates`.
   class checkMap: node :: SpecNode -> List(ValidationError) =>
@@ -44,5 +46,6 @@ Value subclass: GateSpec
       #when => n get: "when",
       #prompt => n get: "prompt",
       #outputs => n get: "outputs",
-      #answers => BeamtalkExtension answersIn: n
+      #answers => BeamtalkExtension answersIn: n,
+      #whenMerged => BeamtalkExtension whenMergedIn: n
     }

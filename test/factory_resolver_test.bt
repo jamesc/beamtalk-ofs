@@ -239,7 +239,7 @@ TestCase subclass: FactoryResolverTest
     self assert: s inputs equals: "in"
     self assert: s outputs equals: "out"
     self assert: s prompt equals: "do s"
-    gate := GateSpec name: "g" when: "w" prompt: "gp" outputs: "go" answers: #()
+    gate := GateSpec name: "g" when: "w" prompt: "gp" outputs: "go" answers: #() whenMerged: nil
     self assert: s gates equals: #(gate)
     self assert: s to equals: #(EdgeSpec stage: "n" when: nil)
     self assert: s entryChecks equals: #(ExitCheck run: "just build" in: "r" timeoutMs: nil)

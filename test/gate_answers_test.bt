@@ -1,7 +1,8 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// The names of a gate's answers, `answers` in its `x-beamtalk`.
+/// What a gate can have in its `x-beamtalk`: the names of its answers, `answers`, and where it
+/// leads once the pull request is merged, `whenMerged`.
 TestCase subclass: GateAnswersTest
 
   gate: more =>
@@ -37,6 +38,15 @@ TestCase subclass: GateAnswersTest
     #("''", "' go'", "'go '", """a\\nb""", """a\\u202eb""", long)
       do: [:text | self assert: (self errors: "\{answers: [{text}]}") equals: #("{at}[0]:format")]
     self assert: (self errors: "\{answers: [{"a" repeat: 80}]}") equals: #()
+
+  testItCanLeadOnOnceThePullRequestIsMerged =>
+    with := self gate: ", x-beamtalk: \{whenMerged: end}"
+    self assert: (GateSpec checkMap: with) equals: #()
+    self assert: (GateSpec named: "ok" from: (with child: "ok")) whenMerged equals: "end"
+    without := (self gate: "") child: "ok"
+    self assert: (GateSpec named: "ok" from: without) whenMerged equals: nil
+    self assert: (self errors: "\{whenMerged: ''}") equals: #("ok.x-beamtalk.whenMerged:type")
+    self assert: (self errors: "\{whenMerged: true}") equals: #("ok.x-beamtalk.whenMerged:type")
 
   testOtherKeysAreErrors =>
     self

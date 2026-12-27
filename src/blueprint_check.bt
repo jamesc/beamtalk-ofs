@@ -54,6 +54,30 @@ Object subclass: BlueprintCheck
       ifTrue: [self checkPromptFile: (prompt child: "file") in: ctx]
       ifFalse: [#()]
     (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkChecks: stage in: ctx)
+      ++ (self checkGates: stage)
+
+  /// Where a gate leads once the pull request is merged is among the stage's own ways on.
+  class checkGates: stage :: SpecNode -> List(ValidationError) =>
+    (stage has: "gates") ifFalse: [^#()]
+    ways := (EdgeSpec listFrom: (stage child: "to")) collect: [:e | e stage]
+    (stage child: "gates") entries flatMap: [:entry |
+      #[_name, gate] := entry
+      gate
+        at: BeamtalkExtension key
+        check: [:n |
+          n
+            at: "whenMerged"
+            check: [:v |
+              (ways includes: v value)
+                ifTrue: [#()]
+                ifFalse: [
+                  v
+                    fail: #unknown_reference
+                    message: "must be a stage in this stage's own 'to', or 'end' if that is there"
+                ]
+            ]
+        ]
+    ]
 
   /// The repository that a check runs in, on entering or on leaving, is one of the factory.
   /// The stage that one names as the way back is among the stage's own ways on. Only an exit
