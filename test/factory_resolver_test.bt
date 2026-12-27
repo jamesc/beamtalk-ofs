@@ -65,7 +65,7 @@ TestCase subclass: FactoryResolverTest
         "  stages:", "    s:", "      displayName: S", "      description: a stage",
         "      worker: f", "      inputs: in", "      outputs: out", "      prompt: do s",
         "      gates: \{g: \{when: w, prompt: gp, outputs: go}}", "      to: n",
-        "      x-beamtalk: \{exitChecks: [\{run: just ci, in: r, timeout: 90s}, \{pullRequest: green, otherwise: n, timeout: 48h}]}",
+        "      x-beamtalk: \{entryChecks: [\{run: just build, in: r}], exitChecks: [\{run: just ci, in: r, timeout: 90s}, \{pullRequest: green, otherwise: n, timeout: 48h}]}",
         "    n:", "      worker: a", "      start: \{to: t}",
         "      stages: \{t: \{worker: a, prompt: do t, to: end}}", "      to: end"
       ),
@@ -242,6 +242,7 @@ TestCase subclass: FactoryResolverTest
     gate := GateSpec name: "g" when: "w" prompt: "gp" outputs: "go" answers: #()
     self assert: s gates equals: #(gate)
     self assert: s to equals: #(EdgeSpec stage: "n" when: nil)
+    self assert: s entryChecks equals: #(ExitCheck run: "just build" in: "r" timeoutMs: nil)
     self assert: s exitChecks equals: #(ExitCheck run: "just ci" in: "r" timeoutMs: 90000)
     self assert: s pullRequestCheck equals: (PullRequestCheck otherwise: "n" timeoutMs: 172800000)
     self assertFilled: f blueprint unset: #()

@@ -280,6 +280,23 @@ stages:
 `Stage pullRequestCheck` has it as a `PullRequestCheck`, or nil. What green means, and which host has the
 pull request, is up to the runtime.
 
+**Entry checks** of a stage are commands that have to pass before any work of the stage begins:
+
+```yaml
+stages:
+  build:
+    x-beamtalk:
+      entryChecks:
+        - run: just build
+          in: beamtalk    # `in` and `timeout` as in `exitChecks`
+          timeout: 60m
+```
+
+`Stage entryChecks` has them as `ExitCheck` values, in the order of the file. `pullRequest` can't be among
+them. They are for code that no worker has changed yet, so that a fault of the machine or of the branch
+shows before anybody works; that they run only then is up to the runtime. **An `ofs` from before the field
+refuses it** as an unknown one, and another runtime leaves the stage without the check.
+
 **Answers** of a gate, where its author knows which there are:
 
 ```yaml

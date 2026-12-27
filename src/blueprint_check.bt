@@ -53,14 +53,16 @@ Object subclass: BlueprintCheck
     file := (SpecNode isMapping: prompt value)
       ifTrue: [self checkPromptFile: (prompt child: "file") in: ctx]
       ifFalse: [#()]
-    (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkExitChecks: stage in: ctx)
+    (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkChecks: stage in: ctx)
 
   /// The repository that a check runs in is one of the factory, and the stage that one
   /// names as the way back is among the stage's own ways on.
-  class checkExitChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+  class checkChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    nodes := (BeamtalkExtension entryCheckNodesIn: stage)
+      ++ (BeamtalkExtension exitCheckNodesIn: stage)
     names := ctx factory repositories collect: [:r | r name]
     ways := (EdgeSpec listFrom: (stage child: "to")) collect: [:e | e stage]
-    (BeamtalkExtension exitCheckNodesIn: stage) flatMap: [:n |
+    nodes flatMap: [:n |
       back := n
         at: "otherwise"
         check: [:v |
