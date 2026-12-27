@@ -13,6 +13,7 @@
 /// `entryChecks`, commands that have to pass before any work of the stage begins, and
 /// `exitChecks`, commands that have to pass before the stage's gates and edges come.
 /// After them comes `pullRequestCheck`, if there is one: the pull request has to be green.
+/// `issueWrite` is what the stage writes to the issue of the task, if it does.
 Value subclass: Stage
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -28,3 +29,4 @@ Value subclass: Stage
   field: entryChecks :: List(ExitCheck) = #()
   field: exitChecks :: List(ExitCheck) = #()
   field: pullRequestCheck :: PullRequestCheck | Nil = nil
+  field: issueWrite :: IssueWrite | Nil = nil

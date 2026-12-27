@@ -333,6 +333,25 @@ stages:
 `GateSpec whenMerged` has it, or nil. The question stays open meanwhile, and a person can answer it as any
 other. **A runtime that doesn't know the field waits for that answer.**
 
+**What is written to an issue.** A stage can write to the issue that its task is about, in an issue tracker:
+
+```yaml
+    record:
+      # as usual, and:
+      x-beamtalk:
+        issue:
+          proposal: look         # the stage whose output proposes what to change
+          duplicate: duplicate   # a gate of that stage; only a yes there closes a duplicate. May be left out
+    note:
+      # as usual, and:
+      x-beamtalk:
+        issue:
+          plan: plan             # the stage whose output becomes a comment
+```
+
+`Stage issueWrite` has it as an `IssueWrite`, or nil. It has either `proposal` or `plan`, and each names another
+stage of the blueprint that has a `prompt`. The tracker, the form of a proposal, and what may be changed are up to the runtime.
+
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 
 ```yaml

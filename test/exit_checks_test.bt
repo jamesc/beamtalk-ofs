@@ -241,3 +241,39 @@ TestCase subclass: ExitChecksTest
     found := FactoryResolver resolve: (self tree: (files at: "factory.yaml" put: text))
     code := (found unwrap blueprint stage: "build") scope stage: "code"
     self assert: code gates first whenMerged equals: "code"
+
+  // --- What is written to an issue ---
+  testWhatAStageWritesToAnIssueIsRead =>
+    files := self
+      filesWith: "x-beamtalk: \{issue: \{plan: note}}"
+      build: "x-beamtalk: \{issue: \{proposal: note, duplicate: same}}"
+    noted := "        note:\n          worker: c\n          prompt: p\n          gates: \{same: \{prompt: p, outputs: o}}\n          to: end\n"
+    text := (files at: "factory.yaml") trimRight ++ "\n" ++ noted
+    found := FactoryResolver resolve: (self tree: (files at: "factory.yaml" put: text))
+    build := found unwrap blueprint stage: "build"
+    self
+      assert: build issueWrite
+      equals: (IssueWrite proposal: "note" duplicate: "same" plan: nil)
+    self
+      assert: (build scope stage: "code") issueWrite
+      equals: (IssueWrite proposal: nil duplicate: nil plan: "note")
+    self
+      assert: (build scope stage: "note") issueWrite
+      equals: nil
+
+  testAMistakeInWhatIsWrittenToAnIssueIsNamed =>
+    #(
+      #("\{}", "X.issue:required"),
+      #("look", "X.issue:type"),
+      #("\{plan: ' '}", "X.issue.plan:type"),
+      #("\{plan: nowhere}", "X.issue.plan:unknown_reference"),
+      // Itself, and one with stages.
+      #("\{plan: code}", "X.issue.plan:unknown_reference"),
+      #("\{plan: build}", "X.issue.plan:unknown_reference"),
+      #("\{proposal: nowhere}", "X.issue.proposal:unknown_reference"),
+      #("\{plan: a, duplicate: b}", "X.issue.duplicate:exclusive"),
+      #("\{plan: a, title: b}", "X.issue.title:unknown_field")
+    )
+      do: [:each |
+        self assert: (self errors: "x-beamtalk: \{issue: {each first}}") equals: #(each last)
+      ]

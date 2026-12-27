@@ -22,7 +22,8 @@ Object subclass: BeamtalkExtension
       #stage ->
         #{
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
-          "exitChecks" => [:v | self checkExitChecks: v]
+          "exitChecks" => [:v | self checkExitChecks: v],
+          IssueWrite key => [:v | IssueWrite check: v]
         };
       #gate ->
         #{
@@ -126,6 +127,16 @@ Object subclass: BeamtalkExtension
       nil -> nil;
       way -> way value
     ]
+
+  /// What the stage in `n` writes to the issue of its task, or nil.
+  class issueWriteIn: n :: SpecNode -> IssueWrite | Nil =>
+    (self issueNodeIn: n) match: [
+      nil -> nil;
+      write -> IssueWrite from: write
+    ]
+
+  class issueNodeIn: n :: SpecNode -> SpecNode | Nil =>
+    self child: IssueWrite key in: n
 
   /// The `entryChecks` of the stage in `n`, in the order of the file.
   class entryChecksIn: n :: SpecNode -> List(ExitCheck) =>
