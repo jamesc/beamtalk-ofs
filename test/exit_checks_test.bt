@@ -176,7 +176,7 @@ TestCase subclass: ExitChecksTest
       equals: #(ExitCheck run: "make" in: nil timeoutMs: nil)
     self
       assert: code pullRequestCheck
-      equals: (PullRequestCheck otherwise: nil timeoutMs: 172800000)
+      equals: (PullRequestCheck otherwise: nil timeoutMs: 172800000 whenMerged: nil)
 
   testItIsTheLastAndTheOnlyOne =>
     self

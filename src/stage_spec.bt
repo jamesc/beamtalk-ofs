@@ -6,7 +6,7 @@
 /// A leaf has `prompt` (its text) or `promptFile` (a path from the factory
 /// root); a nested scope has `scope`. Exactly one of the three is set. `gates`
 /// is in the order of the file, which is the order they run in. `entryChecks`, `exitChecks`,
-/// `pullRequestCheck` and `issueWrite` are from `x-beamtalk`, see `BeamtalkExtension`.
+/// `pullRequestCheck`, `issueWrite` and `result` are from `x-beamtalk`, see `BeamtalkExtension`.
 Value subclass: StageSpec
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -23,6 +23,7 @@ Value subclass: StageSpec
   field: exitChecks :: List(ExitCheck) = #()
   field: pullRequestCheck :: PullRequestCheck | Nil = nil
   field: issueWrite :: IssueWrite | Nil = nil
+  field: result :: StageResult | Nil = nil
 
   class fields -> List(String) =>
     #(
@@ -109,7 +110,8 @@ Value subclass: StageSpec
       #entryChecks => BeamtalkExtension entryChecksIn: n,
       #exitChecks => BeamtalkExtension exitChecksIn: n,
       #pullRequestCheck => BeamtalkExtension pullRequestCheckIn: n,
-      #issueWrite => BeamtalkExtension issueWriteIn: n
+      #issueWrite => BeamtalkExtension issueWriteIn: n,
+      #result => BeamtalkExtension resultIn: n
     }
 
   class gatesFrom: n :: SpecNode -> List(GateSpec) =>

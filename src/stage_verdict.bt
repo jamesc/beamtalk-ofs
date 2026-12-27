@@ -1,0 +1,84 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// StageVerdict — one thing that a stage can say when it is done, from the `verdicts` of
+/// its `x-beamtalk: result`.
+///
+/// It leads to `stage`, one of the stage's own ways on or `end`, or opens `gate`; the other is
+/// nil. `when` says what it means: its own text, or else that of the way or the gate.
+/// `after` is a gate: only a person's answer there can lead to this verdict.
+/// `checks` have to pass before it counts, then `pullRequestCheck`, if there is one.
+///
+/// In the file it is a mapping, or only where it leads: `stage:build`, `gate:decide` or `end`.
+Value subclass: StageVerdict
+  field: name :: String = ""
+  field: stage :: String | Nil = nil
+  field: gate :: String | Nil = nil
+  field: when :: String | Nil = nil
+  field: after :: String | Nil = nil
+  field: checks :: List(ExitCheck) = #()
+  field: pullRequestCheck :: PullRequestCheck | Nil = nil
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node isText ifTrue: [^self checkTarget: node]
+    node mapping: [:n |
+      #(
+        n allow: #("to", "when", "after", "checks"),
+        n require: #("to"),
+        n at: "to" check: [:v | self checkTarget: v],
+        n at: "when" check: [:v | v nonBlank],
+        n at: "after" check: [:v | v nonBlank],
+        n
+          at: "checks"
+          check: [:v | BeamtalkExtension checkExitChecks: v fields: PullRequestCheck verdictFields]
+      ) flatten
+    ]
+
+  class checkTarget: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:s | s =:= "end" or: [s matchesRegex: "^(stage|gate):.*\\S.*\\z"]]
+      form: "`stage:<name>`, `gate:<name>` or `end`"
+
+  /// The node that says where the verdict in `n` leads.
+  class targetIn: n :: SpecNode -> SpecNode =>
+    n isText ifTrue: [n] ifFalse: [n child: "to"]
+
+  /// The stage that a target names, `end`, or nil if it is a gate.
+  class stageOf: target :: String -> String | Nil =>
+    target =:= "end" ifTrue: [^target]
+    (target startsWith: "stage:") ifTrue: [target drop: 6] ifFalse: [nil]
+
+  class gateOf: target :: String -> String | Nil =>
+    (target startsWith: "gate:") ifTrue: [target drop: 5] ifFalse: [nil]
+
+  class checkNodesIn: n :: SpecNode -> List(SpecNode) =>
+    (n isText or: [(n has: "checks") not]) ifTrue: [#()] ifFalse: [(n child: "checks") items]
+
+  /// `of` is the stage that has it.
+  class named: name :: String from: n :: SpecNode of: owner :: SpecNode -> StageVerdict =>
+    target := (self targetIn: n) value
+    checks := self checkNodesIn: n
+    own := n isText ifTrue: [nil] ifFalse: [n get: "when"]
+    pulls := checks select: [:i | PullRequestCheck isIn: i]
+    StageVerdict new: #{
+      #name => name,
+      #stage => self stageOf: target,
+      #gate => self gateOf: target,
+      #when => own ifNil: [self whenOf: target in: owner],
+      #after => n isText ifTrue: [nil] ifFalse: [n get: "after"],
+      #checks => (checks reject: [:i | PullRequestCheck isIn: i]) collect: [:i | ExitCheck from: i],
+      #pullRequestCheck => pulls isEmpty ifTrue: [nil] ifFalse: [PullRequestCheck from: pulls first]
+    }
+
+  /// What the way or the gate that `target` names says about itself, or nil.
+  class whenOf: target :: String in: owner :: SpecNode -> String | Nil =>
+    gate := self gateOf: target
+    gate isNil ifFalse: [
+      ^((ResultCheck gatesOf: owner) includes: gate)
+        ifTrue: [((owner child: "gates") child: gate) get: "when"]
+        ifFalse: [nil]
+    ]
+    way := (EdgeSpec listFrom: (owner child: "to"))
+      detect: [:e | e stage =:= (self stageOf: target)]
+      ifNone: [nil]
+    way isNil ifTrue: [nil] ifFalse: [way when]

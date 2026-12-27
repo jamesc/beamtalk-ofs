@@ -1,0 +1,171 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ResultCheck — the rules for the `result` of a stage that need the rest of the stage.
+///
+/// Each verdict leads to a way or a gate that is there, and each way and gate has something
+/// that leads to it: one that nothing can reach is a slip.
+Object subclass: ResultCheck
+
+  /// `names` are the repositories of the factory.
+  class check: stage :: SpecNode repositories: names :: List(String) -> List(ValidationError) =>
+    (BeamtalkExtension resultNodeIn: stage) match: [
+      nil -> #();
+      n -> #(
+        self checkKind: n of: stage,
+        (n child: "verdicts") entries flatMap: [:entry |
+          #[_name, verdict] := entry
+          self checkVerdict: verdict of: stage gives: (n has: "gives") repositories: names
+        ],
+        self checkReached: n of: stage
+      ) flatten
+    ]
+
+  /// What only the stage of a worker has.
+  class checkKind: n :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    extension := stage child: BeamtalkExtension key
+    beside := extension
+      forbid: #("exitChecks")
+      because: "a stage with a `result` has its checks under the verdicts"
+    (stage has: "stages") ifTrue: [
+      ^beside
+        ++ (n
+          forbid: #("gives", "ask")
+          because: "a stage with stages takes over the verdict of its last one"
+        ) ++ (self checkInner: n of: stage)
+    ]
+    (n get: "gives") =:= "findings" ifFalse: [^beside]
+    // The runtime holds these two against the findings.
+    given := (n child: "verdicts") entries
+      reject: [:e | (e last isText) not and: [e last has: "after"]]
+      |> collect: [:e | e first]
+    (given sort) =:= #("clean", "mend")
+      ifTrue: [beside]
+      ifFalse: [
+        beside
+          ++ ((n child: "verdicts")
+            fail: #enum
+            message: "a stage that gives `findings` has the verdicts `clean` and `mend`, and besides them only those with `after`"
+          )
+      ]
+
+  /// The verdicts of a stage with stages are those that one of its stages has, and each that
+  /// leads out of it is among them. One with `after` is none of these: it comes from an answer
+  /// at a gate of the stage with stages itself.
+  class checkInner: n :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    outer := (n child: "verdicts") entries
+      reject: [:e | (e last isText) not and: [e last has: "after"]]
+    names := outer collect: [:e | e first]
+    inner := (BlueprintCheck stagesOf: stage) flatMap: [:s |
+      (BeamtalkExtension resultNodeIn: s) match: [
+        nil -> #();
+        r -> (r child: "verdicts") entries
+      ]
+    ]
+    known := inner collect: [:e | e first]
+    leaving := inner
+      select: [:e | (StageVerdict stageOf: (StageVerdict targetIn: e last) value) =:= "end"]
+      |> collect: [:e | e first]
+    unknown := outer flatMap: [:e |
+      (known includes: e first)
+        ifTrue: [#()]
+        ifFalse: [
+          e last
+            fail: #unknown_reference
+            message: "no stage inside this one has a verdict with this name"
+        ]
+    ]
+    missing := (leaving unique reject: [:name | names includes: name]) flatMap: [:name |
+      (n child: "verdicts")
+        fail: name
+        rule: #required
+        message: "a stage inside ends with this verdict, so it has to lead somewhere"
+    ]
+    unknown ++ missing
+
+  class checkVerdict: n :: SpecNode
+      of: stage :: SpecNode
+      gives: hasKind :: Boolean
+      repositories: names :: List(String) -> List(ValidationError) =>
+    target := StageVerdict targetIn: n
+    ways := BlueprintCheck waysOf: stage
+    gates := self gatesOf: stage
+    way := StageVerdict stageOf: target value
+    gate := StageVerdict gateOf: target value
+    leads := way notNil
+      ifTrue: [
+        (ways includes: way)
+          ifTrue: [#()]
+          ifFalse: [
+            target
+              fail: #unknown_reference
+              message: "must be a stage in this stage's own 'to', or 'end' if that is there"
+          ]
+      ]
+      ifFalse: [
+        (gates includes: gate)
+          ifTrue: [#()]
+          ifFalse: [
+            target fail: #unknown_reference message: "this stage has no gate with this name"
+          ]
+      ]
+    said := (hasKind and: [leads isEmpty and: [self saysNothing: n of: stage]])
+      ifTrue: [n fail: #required message: "needs a `when`, as where it leads has none"]
+      ifFalse: [#()]
+    n isText ifTrue: [^leads ++ said]
+    after := n
+      at: "after"
+      check: [:v |
+        (gates includes: v value)
+          ifTrue: [
+            gate isNil
+              ifTrue: [#()]
+              ifFalse: [v fail: #exclusive message: "a verdict after a gate can't lead to a gate"]
+          ]
+          ifFalse: [v fail: #unknown_reference message: "this stage has no gate with this name"]
+      ]
+    #(
+      leads,
+      said,
+      after,
+      (hasKind or: [(n has: "checks") not])
+        ifTrue: [#()]
+        ifFalse: [
+          n
+            fail: "checks"
+            rule: #exclusive
+            message: "only a stage that `gives` something has checks"
+        ],
+      BlueprintCheck checkNodes: (StageVerdict checkNodesIn: n) ways: ways repositories: names
+    ) flatten
+
+  class saysNothing: n :: SpecNode of: stage :: SpecNode -> Boolean =>
+    (StageVerdict named: "" from: n of: stage) when isNil
+
+  class gatesOf: stage :: SpecNode -> List(String) =>
+    (stage has: "gates") ifTrue: [(stage child: "gates") value keys] ifFalse: [#()]
+
+  /// A way can also be reached by a check of the pull request, or by a gate once it is merged.
+  class checkReached: n :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    nodes := (n child: "verdicts") entries collect: [:e | e last]
+    targets := nodes collect: [:v | (StageVerdict targetIn: v) value]
+    byCheck := nodes flatMap: [:v |
+      (StageVerdict checkNodesIn: v) flatMap: [:c |
+        #("otherwise", "whenMerged") select: [:k | c has: k] |> collect: [:k | c get: k]
+      ]
+    ]
+    gates := self gatesOf: stage
+    byGate := gates
+      collect: [:g | BeamtalkExtension whenMergedIn: ((stage child: "gates") child: g)]
+    ways := (targets collect: [:t | StageVerdict stageOf: t]) ++ byCheck ++ byGate
+    open := targets collect: [:t | StageVerdict gateOf: t]
+    lostWays := (BlueprintCheck targets: (stage child: "to")) reject: [:t | ways includes: t value]
+    lostGates := gates reject: [:g | open includes: g]
+    (lostWays flatMap: [:t | t fail: #unreachable message: "no verdict of this stage leads here"])
+      ++ (lostGates flatMap: [:g |
+        (stage child: "gates")
+          fail: g
+          rule: #unreachable
+          message: "no verdict of this stage leads here"
+      ]
+      )

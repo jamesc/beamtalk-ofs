@@ -230,7 +230,7 @@ TestCase subclass: FactoryResolverTest
   testEveryFieldOfAStage =>
     f := self full
     s := f stage: "s"
-    self assertFilled: s unset: #(#scope)
+    self assertFilled: s unset: #(#scope, #result)
     self assert: s name equals: "s"
     self assert: s displayName equals: "S"
     self assert: s description equals: "a stage"
@@ -240,12 +240,24 @@ TestCase subclass: FactoryResolverTest
     self assert: s outputs equals: "out"
     self assert: s prompt equals: "do s"
     gate := GateSpec name: "g" when: "w" prompt: "gp" outputs: "go" answers: #() whenMerged: nil
-    self assert: s gates equals: #(gate)
-    self assert: s to equals: #(EdgeSpec stage: "n" when: nil)
-    self assert: s entryChecks equals: #(ExitCheck run: "just build" in: "r" timeoutMs: nil)
-    self assert: s exitChecks equals: #(ExitCheck run: "just ci" in: "r" timeoutMs: 90000)
-    self assert: s pullRequestCheck equals: (PullRequestCheck otherwise: "n" timeoutMs: 172800000)
-    self assert: s issueWrite equals: (IssueWrite proposal: nil duplicate: nil plan: "t")
+    self
+      assert: s gates
+      equals: #(gate)
+    self
+      assert: s to
+      equals: #(EdgeSpec stage: "n" when: nil)
+    self
+      assert: s entryChecks
+      equals: #(ExitCheck run: "just build" in: "r" timeoutMs: nil)
+    self
+      assert: s exitChecks
+      equals: #(ExitCheck run: "just ci" in: "r" timeoutMs: 90000)
+    self
+      assert: s pullRequestCheck
+      equals: (PullRequestCheck otherwise: "n" timeoutMs: 172800000 whenMerged: nil)
+    self
+      assert: s issueWrite
+      equals: (IssueWrite proposal: nil duplicate: nil plan: "t")
     self assertFilled: f blueprint unset: #()
     self assertFilled: (f stage: "n") scope unset: #()
     self assert: (f stage: "n") scope start equals: #(EdgeSpec stage: "t" when: nil)

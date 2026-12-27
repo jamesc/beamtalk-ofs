@@ -56,6 +56,7 @@ Object subclass: BlueprintCheck
       ifFalse: [#()]
     (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkChecks: stage in: ctx)
       ++ (self checkGates: stage)
+      ++ (ResultCheck check: stage repositories: (self repositoriesIn: ctx))
 
   /// The names in the stage's own `to`.
   class waysOf: stage :: SpecNode -> List(String) =>
@@ -90,9 +91,27 @@ Object subclass: BlueprintCheck
   class checkChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     nodes := (BeamtalkExtension entryCheckNodesIn: stage)
       ++ (BeamtalkExtension exitCheckNodesIn: stage)
-    names := ctx factory repositories collect: [:r | r name]
-    ways := self waysOf: stage
+    self checkNodes: nodes ways: (self waysOf: stage) repositories: (self repositoriesIn: ctx)
+
+  class repositoriesIn: ctx :: CheckContext -> List(String) =>
+    ctx factory repositories collect: [:r | r name]
+
+  /// `ways` are those of the stage that has the checks in `nodes`.
+  class checkNodes: nodes :: List(SpecNode)
+      ways: ways :: List(String)
+      repositories: names :: List(String) -> List(ValidationError) =>
     nodes flatMap: [:n |
+      merged := n
+        at: "whenMerged"
+        check: [:v |
+          (ways includes: v value)
+            ifTrue: [#()]
+            ifFalse: [
+              v
+                fail: #unknown_reference
+                message: "must be a stage in this stage's own 'to', or 'end' if that is there"
+            ]
+        ]
       back := n
         at: "otherwise"
         check: [:v |
@@ -102,7 +121,7 @@ Object subclass: BlueprintCheck
               v fail: #unknown_reference message: "must be a stage in this stage's own 'to'"
             ]
         ]
-      back
+      merged ++ back
         ++ (n
           at: "in"
           check: [:v |

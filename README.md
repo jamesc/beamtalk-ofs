@@ -352,6 +352,45 @@ other. **A runtime that doesn't know the field waits for that answer.**
 `Stage issueWrite` has it as an `IssueWrite`, or nil. It has either `proposal` or `plan`, and each names another
 stage of the blueprint that has a `prompt`. Whether that has run by then isn't checked here. The tracker, the form of a proposal, and what may be changed are up to the runtime.
 
+**The result of a stage.** Instead of `exitChecks`, a stage can say in which form it ends: with one verdict of a list, each with
+where it leads and what has to pass before it counts:
+
+```yaml
+    verify:
+      # as usual, with `gates` and `to`, and:
+      x-beamtalk:
+        result:
+          gives: findings               # or task, plan, commits: what the stage hands over besides
+          ask: Is each finding real?    # one more question for whoever checks the result
+          verdicts:
+            clean:
+              to: stage:ship            # or gate:<name>, or end
+              when: Nothing has to be mended.
+              checks:                   # as `exitChecks`; one for the pull request can say where a merge leads
+                - {pullRequest: green, otherwise: build, whenMerged: end, timeout: 72h}
+            mend: stage:build           # the short form; `when` is then that of the way or the gate
+    plan:
+      # as usual, with a gate `decide`, and:
+      x-beamtalk:
+        result:
+          gives: plan
+          verdicts:
+            ready: stage:build
+            undecided: gate:decide
+            dropped: {to: end, after: decide}   # only an answer at the gate `decide` can lead here
+```
+
+`Stage result` has it as a `StageResult`, or nil, and its `verdicts` are `StageVerdict` values in the order of the file.
+
+- Each way and each gate of the stage needs something that leads to it, and each verdict a way or a gate that is there.
+- A stage with stages takes over the verdict of its last one. So it lists those that can leave it, without `gives`, `ask` or `checks`.
+  If it has gates of its own, it can also have verdicts with `after`.
+- Without `gives` it is a stage that the runtime does itself, and has no checks.
+- With `findings` the verdicts are `clean` and `mend`, and besides them only those with `after`.
+- `stuck` is a verdict that every stage has, so none can list it.
+
+What the fields of a result are, and who checks it, is up to the runtime.
+
 **Agent plugins.** `factory.yaml` says which there are, and a worker which it has:
 
 ```yaml
