@@ -56,10 +56,14 @@ Object subclass: BlueprintCheck
     (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkChecks: stage in: ctx)
       ++ (self checkGates: stage)
 
+  /// The names in the stage's own `to`.
+  class waysOf: stage :: SpecNode -> List(String) =>
+    (EdgeSpec listFrom: (stage child: "to")) collect: [:e | e stage]
+
   /// Where a gate leads once the pull request is merged is among the stage's own ways on.
   class checkGates: stage :: SpecNode -> List(ValidationError) =>
     (stage has: "gates") ifFalse: [^#()]
-    ways := (EdgeSpec listFrom: (stage child: "to")) collect: [:e | e stage]
+    ways := self waysOf: stage
     (stage child: "gates") entries flatMap: [:entry |
       #[_name, gate] := entry
       gate
@@ -86,7 +90,7 @@ Object subclass: BlueprintCheck
     nodes := (BeamtalkExtension entryCheckNodesIn: stage)
       ++ (BeamtalkExtension exitCheckNodesIn: stage)
     names := ctx factory repositories collect: [:r | r name]
-    ways := (EdgeSpec listFrom: (stage child: "to")) collect: [:e | e stage]
+    ways := self waysOf: stage
     nodes flatMap: [:n |
       back := n
         at: "otherwise"
