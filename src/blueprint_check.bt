@@ -19,6 +19,7 @@ Object subclass: BlueprintCheck
       scopes flatMap: [:s | (self stagesOf: s) flatMap: [:t | self checkStage: t in: ctx]],
       self checkNames: scopes,
       self checkContainment: scopes root: root,
+      self checkIssueWrites: (scopes flatMap: [:s | (s child: "stages") entries]),
       scopes flatMap: [:s | self checkGraph: s]
     ) flatten
 
@@ -146,6 +147,45 @@ Object subclass: BlueprintCheck
           ifFalse: [#()]
       ]
     ]
+
+  // --- What is written to an issue ---
+
+  /// The stage that one names is another one and a leaf, so that its output is that of one worker.
+  /// `duplicate` is one of its gates. `stages` are all of the blueprint. That it has run by then
+  /// can't be told from the file, as the edges are chosen while a task runs: that is up to the
+  /// runtime.
+  class checkIssueWrites: stages :: List(Array) -> List(ValidationError) =>
+    stages flatMap: [:entry |
+      #[own, stage] := entry
+      (BeamtalkExtension issueNodeIn: stage) match: [
+        nil -> #();
+        n ->
+          #("proposal", "plan") flatMap: [:key |
+            n at: key check: [:v | self checkSource: v of: n writer: own in: stages]
+          ]
+      ]
+    ]
+
+  class checkSource: v :: SpecNode
+      of: n :: SpecNode
+      writer: own :: String
+      in: stages :: List(Array) -> List(ValidationError) =>
+    found := stages detect: [:entry | entry first =:= v value and: [v value =/= own]] ifNone: [nil]
+    (found isNil or: [found last has: "stages"]) ifTrue: [
+      ^v
+        fail: #unknown_reference
+        message: "must be another stage of the blueprint that has a `prompt`"
+    ]
+    source := found last
+    n
+      at: "duplicate"
+      check: [:g |
+        ((source has: "gates") and: [(source child: "gates") has: g value])
+          ifTrue: [#()]
+          ifFalse: [
+            g fail: #unknown_reference message: "the stage in `proposal` has no gate with this name"
+          ]
+      ]
 
   // --- Which worker's scope holds which ----------------------------------------
 

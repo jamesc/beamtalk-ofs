@@ -1,0 +1,35 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// IssueWrite — what a stage writes to the issue of its task in an issue tracker, from
+/// `x-beamtalk: issue`. There are two kinds:
+///
+/// - `proposal` names the stage whose output proposes what to change on the issue. `duplicate` is a
+///   gate of that stage, or nil: only a person's yes there makes the issue a duplicate of another.
+/// - `plan` names the stage whose output is written there word for word, as a comment.
+///
+/// Which tracker that is, the form of a proposal, and what may be changed at all is up to the
+/// runtime.
+Value subclass: IssueWrite
+  field: proposal :: String | Nil = nil
+  field: duplicate :: String | Nil = nil
+  field: plan :: String | Nil = nil
+
+  class key -> String => "issue"
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("proposal", "duplicate", "plan"),
+        n exactlyOne: #("proposal", "plan"),
+        (n has: "proposal")
+          ifTrue: [#()]
+          ifFalse: [n forbid: #("duplicate") because: "needs a `proposal`"],
+        n at: "proposal" check: [:v | v nonBlank],
+        n at: "duplicate" check: [:v | v nonBlank],
+        n at: "plan" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> IssueWrite =>
+    IssueWrite proposal: (n get: "proposal") duplicate: (n get: "duplicate") plan: (n get: "plan")
