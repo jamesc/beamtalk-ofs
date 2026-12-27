@@ -23,7 +23,11 @@ Object subclass: BeamtalkExtension
       #gate -> #{"answers" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1]};
       #factory -> #{"plugins" => [:v | PluginSpec checkMap: v]};
       #worker ->
-        #{"plugins" => [:v | v uniqueList: [:i | i nonBlank]], "toDoList" => [:v | v boolean]};
+        #{
+          "needs" => [:v | v list: [:i | MachineNeed check: i] min: 1],
+          "plugins" => [:v | v uniqueList: [:i | i nonBlank]],
+          "toDoList" => [:v | v boolean]
+        };
       _ -> #{}
     ]
 
@@ -72,6 +76,13 @@ Object subclass: BeamtalkExtension
     (self child: "toDoList" in: n) match: [
       nil -> false;
       wanted -> wanted value =:= true
+    ]
+
+  /// What the worker in `n` needs of the machine, in the order of the file.
+  class needsIn: n :: SpecNode -> List(MachineNeed) =>
+    (self child: "needs" in: n) match: [
+      nil -> #();
+      needs -> needs items collect: [:i | MachineNeed from: i]
     ]
 
   class child: name :: String in: n :: SpecNode -> SpecNode | Nil =>

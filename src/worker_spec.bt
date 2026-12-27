@@ -18,6 +18,8 @@ Value subclass: WorkerSpec
   field: plugins :: List(String) = #()
   /// Whether its agent is to keep a to-do list, from there too.
   field: toDoList :: Boolean = false
+  /// What it needs of the machine, from there too.
+  field: needs :: List(MachineNeed) = #()
 
   /// Each `workerRole` and its symbol.
   class roles -> Dictionary(String, Symbol) =>
@@ -81,5 +83,6 @@ Value subclass: WorkerSpec
       #requiredRepos => RepositorySpec listFrom: n at: "requiredRepos",
       #prompt => r body ifNil: [""],
       #plugins => (BeamtalkExtension pluginNodesIn: n) collect: [:i | i value],
-      #toDoList => BeamtalkExtension toDoListIn: n
+      #toDoList => BeamtalkExtension toDoListIn: n,
+      #needs => BeamtalkExtension needsIn: n
     }
