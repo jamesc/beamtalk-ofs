@@ -65,14 +65,14 @@ TestCase subclass: FactoryResolverTest
         "  stages:", "    s:", "      displayName: S", "      description: a stage",
         "      worker: f", "      inputs: in", "      outputs: out", "      prompt: do s",
         "      gates: \{g: \{when: w, prompt: gp, outputs: go}}", "      to: n",
-        "      x-beamtalk: \{entryChecks: [\{run: just build, in: r}], exitChecks: [\{run: just ci, in: r, timeout: 90s}, \{pullRequest: green, otherwise: n, timeout: 48h}], issue: \{plan: t}}",
+        "      x-willow: \{entryChecks: [\{run: just build, in: r}], exitChecks: [\{run: just ci, in: r, timeout: 90s}, \{pullRequest: green, otherwise: n, timeout: 48h}], issue: \{plan: t}}",
         "    n:", "      worker: a", "      start: \{to: t}",
         "      stages: \{t: \{worker: a, prompt: do t, to: end}}", "      to: end"
       ),
       "workers/a/worker.md" => self yaml: #(
         "description: a worker", "workerRole: implement", "runner: r1", "secrets: [WS]",
         "mcpServers: \{wm: \{command: wc}}", "requiredRepos: [\{owner: o, name: r}]",
-        "x-beamtalk: \{toDoList: true, needs: [\{run: just check-tools}]}"
+        "x-willow: \{toDoList: true, needs: [\{run: just check-tools}]}"
       ),
       "automations/x/automation.md" => self yaml: #(
         "displayName: X", "enabled: false", "stage: t",

@@ -225,7 +225,7 @@ hand; `ofs` has no JSON Schema engine.
 - `harness.type` and a trigger's `provider` and `event` may be any non-empty
   string. Whether one is supported is for the runtime to say.
 - `x-` extension fields are allowed. They are not in the typed values; read them
-  from the `Resource`. The one exception is [`x-beamtalk`](#x-beamtalk).
+  from the `Resource`. The one exception is [`x-willow`](#x-willow).
 - Under `benchmarks/<suite>/`, only `suite.yaml` and `tasks/<task>.yaml` are
   valid. Any other file the loader finds there is an `#unknown_file` error.
 - Rules in the prose of the spec but not in its schemas are checked by
@@ -233,11 +233,12 @@ hand; `ofs` has no JSON Schema engine.
 - A stage's gates come out in the order of the file, which is the order they run
   in. Stages come out ordered by name.
 
-### `x-beamtalk`
+### `x-willow`
 
 The spec lets a runtime add fields of its own if their names start with `x-`, and other
-runtimes ignore those. `x-beamtalk` holds what
-[beamtalk-factory](https://github.com/jamesc/beamtalk-factory) adds. `ofs` checks it like any
+runtimes ignore those. `x-willow` holds what Willow,
+[beamtalk-factory](https://github.com/jamesc/beamtalk-factory), adds. Its old name `x-beamtalk` still works and
+means the same, but both at one place are an error. `ofs` checks it like any
 other field: an unknown key in it is an `#unknown_field` error, and so is the field itself at a
 place that has nothing to say there. It is for the stages of a blueprint and their gates, for
 `factory.yaml` and for workers.
@@ -247,7 +248,7 @@ place that has nothing to say there. It is for the stages of a blueprint and the
 ```yaml
 stages:
   build:
-    x-beamtalk:
+    x-willow:
       exitChecks:
         - run: just ci-changed
           in: beamtalk    # the name of a repository in factory.yaml; may be left out
@@ -270,7 +271,7 @@ stages:
     to:
       - {stage: build, when: Something has to be mended.}
       - {stage: ship, when: Nothing has.}
-    x-beamtalk:
+    x-willow:
       exitChecks:
         - pullRequest: green
           otherwise: build    # where to go if it isn't, one of the stage's `to`; may be left out
@@ -285,7 +286,7 @@ pull request, is up to the runtime.
 ```yaml
 stages:
   build:
-    x-beamtalk:
+    x-willow:
       entryChecks:
         - run: just build
           in: beamtalk    # `in` and `timeout` as in `exitChecks`
@@ -304,7 +305,7 @@ gates:
   scope:
     prompt: Shall an empty export give a file?
     outputs: which of the two, and why
-    x-beamtalk:
+    x-willow:
       answers: [A file with the headings, No file]
 ```
 
@@ -326,7 +327,7 @@ stages:
       merge:
         prompt: Merge the pull request, or say what has to change.
         outputs: That it was merged or dropped, or what has to change.
-        x-beamtalk:
+        x-willow:
           whenMerged: end    # one of the stage's `to`
 ```
 
@@ -338,13 +339,13 @@ other. **A runtime that doesn't know the field waits for that answer.**
 ```yaml
     record:
       # as usual, and:
-      x-beamtalk:
+      x-willow:
         issue:
           proposal: look         # the stage whose output proposes what to change
           duplicate: duplicate   # a gate of that stage; only a yes there closes a duplicate. May be left out
     note:
       # as usual, and:
-      x-beamtalk:
+      x-willow:
         issue:
           plan: plan             # the stage whose output becomes a comment
 ```
@@ -358,7 +359,7 @@ where it leads and what has to pass before it counts:
 ```yaml
     verify:
       # as usual, with `gates` and `to`, and:
-      x-beamtalk:
+      x-willow:
         result:
           gives: findings               # or task, plan, commits: what the stage hands over besides
           ask: Is each finding real?    # one more question for whoever checks the result
@@ -371,7 +372,7 @@ where it leads and what has to pass before it counts:
             mend: stage:build           # the short form; `when` is then that of the way or the gate
     plan:
       # as usual, with a gate `decide`, and:
-      x-beamtalk:
+      x-willow:
         result:
           gives: plan
           verdicts:
@@ -395,7 +396,7 @@ What the fields of a result are, and who checks it, is up to the runtime.
 
 ```yaml
 # factory.yaml
-x-beamtalk:
+x-willow:
   plugins:
     dev-workflow: acme/plugins@4b825dc642cb6eb9a060e54bf8d69288fbee4904
     review:
@@ -406,7 +407,7 @@ x-beamtalk:
 
 ```yaml
 # workers/<name>/worker.md
-x-beamtalk:
+x-willow:
   plugins: [dev-workflow]
 ```
 
@@ -420,7 +421,7 @@ doesn't know the field gives the worker no plugins.**
 
 ```yaml
 # workers/<name>/worker.md
-x-beamtalk:
+x-willow:
   toDoList: true
 ```
 
@@ -431,7 +432,7 @@ the runtime. **A runtime that doesn't know the field doesn't ask.**
 
 ```yaml
 # workers/<name>/worker.md
-x-beamtalk:
+x-willow:
   needs:
     - run: python3 -m pip show PyYAML
       fix: python3 -m pip install PyYAML    # what a person can enter if it fails; may be left out

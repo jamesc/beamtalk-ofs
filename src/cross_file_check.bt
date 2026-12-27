@@ -52,13 +52,14 @@ Object subclass: CrossFileCheck
   class checkPluginsOf: w :: WorkerSpec in: ctx :: CheckContext -> List(ValidationError) =>
     ctx hasFactory ifFalse: [^#()]
     declared := ctx factory plugins collect: [:p | p name]
+    key := BeamtalkExtension keyIn: (ctx node: "factory.yaml")
     (BeamtalkExtension pluginNodesIn: (ctx node: w path)) flatMap: [:i |
       (declared includes: i value)
         ifTrue: [#()]
         ifFalse: [
           i
             fail: #unknown_reference
-            message: "`factory.yaml` declares no such plugin under `{BeamtalkExtension key}.plugins`"
+            message: "`factory.yaml` declares no such plugin under `{key}.plugins`"
         ]
     ]
 

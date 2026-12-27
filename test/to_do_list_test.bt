@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// `toDoList` under `x-beamtalk` in a worker.
+/// `toDoList` under `x-willow` in a worker.
 TestCase subclass: ToDoListTest
 
   resolve: extension =>
@@ -24,14 +24,14 @@ TestCase subclass: ToDoListTest
   wanted: extension => (self resolve: extension) unwrap workers first toDoList
 
   testItIsOffUnlessTheWorkerWantsIt =>
-    #("", "x-beamtalk: \{}", "x-beamtalk: \{toDoList: false}")
+    #("", "x-willow: \{}", "x-willow: \{toDoList: false}")
       do: [:each | self deny: (self wanted: each)]
-    self assert: (self wanted: "x-beamtalk: \{toDoList: true}")
+    self assert: (self wanted: "x-willow: \{toDoList: true}")
 
   testOnlyYesOrNo =>
     #("1", "'true'", "[]", "null") do: [:value |
-      errors := (self resolve: "x-beamtalk: \{toDoList: {value}}") error
+      errors := (self resolve: "x-willow: \{toDoList: {value}}") error
       self
         assert: (errors collect: [:e | "{e path}:{e field}:{e rule asString}"])
-        equals: #("workers/f/worker.md:x-beamtalk.toDoList:type")
+        equals: #("workers/f/worker.md:x-willow.toDoList:type")
     ]

@@ -14,7 +14,7 @@ Value subclass: WorkerSpec
   field: settings :: SettingsSpec = SettingsSpec new
   field: requiredRepos :: List(RepositorySpec) = #()
   field: prompt :: String = ""
-  /// The names of its plugins, from `x-beamtalk`.
+  /// The names of its plugins, from `x-willow`.
   field: plugins :: List(String) = #()
   /// Whether its agent is to keep a to-do list, from there too.
   field: toDoList :: Boolean = false
@@ -35,21 +35,9 @@ Value subclass: WorkerSpec
 
   class fields -> List(String) =>
     #(
-      "extends",
-      "params",
-      "description",
-      "workerRole",
-      "spawnableBy",
-      "model",
-      "harness",
-      "runner",
-      "secrets",
-      "mcpServers",
-      "requiredRepos",
-      "hooks",
-      "networkPolicy",
-      BeamtalkExtension key
-    )
+      "extends", "params", "description", "workerRole", "spawnableBy", "model", "harness", "runner",
+      "secrets", "mcpServers", "requiredRepos", "hooks", "networkPolicy"
+    ) ++ BeamtalkExtension keys
 
   class check: n :: SpecNode -> List(ValidationError) =>
     #(

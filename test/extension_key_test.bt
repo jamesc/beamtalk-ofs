@@ -1,0 +1,130 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The two names of our own field, `x-willow` and the old `x-beamtalk`, at every place that has it.
+TestCase subclass: ExtensionKeyTest
+
+  places => #(#factory, #stage, #gate, #worker)
+
+  /// What the field holds at each place.
+  contents =>
+    #{
+      #factory => "plugins: \{one: acme/a@0123456789abcdef0123456789abcdef01234567}",
+      #stage => "exitChecks: [\{run: just ci}]",
+      #gate => "whenMerged: end",
+      #worker => "plugins: [one], toDoList: true"
+    }
+
+  /// Where the field is in its file.
+  prefixes =>
+    #{
+      #factory => "",
+      #stage => "blueprint.stages.a.",
+      #gate => "blueprint.stages.a.gates.g.",
+      #worker => ""
+    }
+
+  /// A factory with the field at each place under all of `names`, and at `place` under `others`
+  /// and with `more` in it.
+  resolve: names but: place has: others more: more =>
+    self resolve: names but: place has: others more: more contents: self contents
+
+  resolve: names but: place has: others more: more contents: contents =>
+    at := [:here :indent |
+      used := here =:= place ifTrue: [others] ifFalse: [names]
+      text := (contents at: here) ++ (here =:= place ifTrue: [more] ifFalse: [""])
+      (used collect: [:key | "{indent}{key}: \{{text}}"]) join: "\n"
+    ]
+    files := #{
+      "factory.yaml" => #(
+        "schemaVersion: 0.2.0",
+        "name: n",
+        "repositories: [\{owner: o, name: app}]",
+        "workerDefaults: \{model: m}",
+        at value: #factory value: "",
+        "blueprint:",
+        "  worker: f",
+        "  start: \{to: a}",
+        "  stages:",
+        "    a:",
+        "      worker: c",
+        "      prompt: p",
+        "      to: end",
+        at value: #stage value: "      ",
+        "      gates:",
+        "        g:",
+        "          prompt: p",
+        "          outputs: o",
+        at value: #gate value: "          "
+      ) join: "\n",
+      "workers/f/worker.md" => "workerRole: foreman",
+      "workers/c/worker.md" => (at value: #worker value: "")
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name, #markdown => markdown} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: (markdown ifTrue: ["Do it."])
+        ]
+      }
+      )
+
+  errorsOf: made =>
+    made match: [
+      Result ok: _ -> #();
+      Result error: errors -> errors collect: [:e | "{e field}:{e rule asString}"]
+    ]
+
+  testBothNamesMeanTheSame =>
+    #("x-willow", "x-beamtalk") do: [:key |
+      f := (self resolve: #(key) but: nil has: #() more: "") unwrap
+      a := f blueprint stage: "a"
+      self assert: (a exitChecks collect: [:c | c run]) equals: #("just ci")
+      self assert: a gates first whenMerged equals: "end"
+      worker := f workers detect: [:w | w name =:= "c"]
+      self assert: worker toDoList
+      self assert: (worker plugins collect: [:p | p place]) equals: #("{key}.plugins.one")
+    ]
+
+  testAFactoryCanUseBothAtDifferentPlaces =>
+    self places do: [:place |
+      made := self resolve: #("x-willow") but: place has: #("x-beamtalk") more: ""
+      self assert: (self errorsOf: made) equals: #()
+    ]
+
+  testBothAtOnePlaceAreAnErrorThatNamesThem =>
+    self places do: [:place |
+      made := self resolve: #("x-willow") but: place has: #("x-willow", "x-beamtalk") more: ""
+      self assert: (self errorsOf: made) equals: #("{self prefixes at: place}x-beamtalk:exclusive")
+      self assert: (made error first message includesSubstring: "`x-willow`")
+    ]
+
+  testAnErrorNamesTheOneThatTheFileUses =>
+    #("x-willow", "x-beamtalk") do: [:key |
+      self places do: [:place |
+        made := self resolve: #("x-willow") but: place has: #(key) more: ", wrong: 1"
+        self
+          assert: (self errorsOf: made)
+          equals: #("{self prefixes at: place}{key}.wrong:unknown_field")
+      ]
+      // The rules that look at more than the field itself.
+      result := ", result: \{gives: plan, verdicts: \{a: \{to: end, when: w}, b: \{to: gate:g, when: w}}}"
+      made := self resolve: #("x-willow") but: #stage has: #(key) more: result
+      self assert: (self errorsOf: made) equals: #("blueprint.stages.a.{key}.exitChecks:exclusive")
+    ]
+
+  testAMissingPluginIsToBeDeclaredWhereFactoryYamlHasTheField =>
+    #("x-willow", "x-beamtalk") do: [:key |
+      made := self
+        resolve: #(key)
+        but: nil
+        has: #()
+        more: ""
+        contents: (self contents at: #worker put: "plugins: [two]")
+      error := made error first
+      self assert: error field equals: "{key}.plugins[0]"
+      self assert: (error message includesSubstring: "`{key}.plugins`")
+    ]

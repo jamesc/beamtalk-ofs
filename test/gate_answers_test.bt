@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// What a gate can have in its `x-beamtalk`: the names of its answers, `answers`, and where it
+/// What a gate can have in its `x-willow`: the names of its answers, `answers`, and where it
 /// leads once the pull request is merged, `whenMerged`.
 TestCase subclass: GateAnswersTest
 
@@ -13,23 +13,23 @@ TestCase subclass: GateAnswersTest
       value: (YamlFile parse: yaml path: "f" lineOffset: 0 allowEmpty: false) unwrap
 
   errors: extension =>
-    (GateSpec checkMap: (self gate: ", x-beamtalk: {extension}"))
+    (GateSpec checkMap: (self gate: ", x-willow: {extension}"))
       collect: [:e | "{e field}:{e rule asString}"]
 
   answersOf: more =>
     (GateSpec named: "ok" from: ((self gate: more) child: "ok")) answers
 
   testTheyAreInTheOrderOfTheFile =>
-    list := ", x-beamtalk: \{answers: [Use a file, ""No, none""]}"
+    list := ", x-willow: \{answers: [Use a file, ""No, none""]}"
     self assert: (GateSpec checkMap: (self gate: list)) equals: #()
     self assert: (self answersOf: list) equals: #("Use a file", "No, none")
 
   testAGateWithoutThemHasNone =>
     self assert: (self answersOf: "") equals: #()
-    self assert: (self answersOf: ", x-beamtalk: \{}") equals: #()
+    self assert: (self answersOf: ", x-willow: \{}") equals: #()
 
   testTheListIsOfDifferentLines =>
-    at := "ok.x-beamtalk.answers"
+    at := "ok.x-willow.answers"
     self assert: (self errors: "\{answers: []}") equals: #("{at}:range")
     self assert: (self errors: "\{answers: go}") equals: #("{at}:type")
     self assert: (self errors: "\{answers: [go, go]}") equals: #("{at}[1]:duplicate")
@@ -40,18 +40,18 @@ TestCase subclass: GateAnswersTest
     self assert: (self errors: "\{answers: [{"a" repeat: 80}]}") equals: #()
 
   testItCanLeadOnOnceThePullRequestIsMerged =>
-    with := self gate: ", x-beamtalk: \{whenMerged: end}"
+    with := self gate: ", x-willow: \{whenMerged: end}"
     self assert: (GateSpec checkMap: with) equals: #()
     self assert: (GateSpec named: "ok" from: (with child: "ok")) whenMerged equals: "end"
     without := (self gate: "") child: "ok"
     self assert: (GateSpec named: "ok" from: without) whenMerged equals: nil
-    self assert: (self errors: "\{whenMerged: ''}") equals: #("ok.x-beamtalk.whenMerged:type")
-    self assert: (self errors: "\{whenMerged: true}") equals: #("ok.x-beamtalk.whenMerged:type")
+    self assert: (self errors: "\{whenMerged: ''}") equals: #("ok.x-willow.whenMerged:type")
+    self assert: (self errors: "\{whenMerged: true}") equals: #("ok.x-willow.whenMerged:type")
 
   testOtherKeysAreErrors =>
     self
       assert: (self errors: "\{answer: [a]}")
-      equals: #("ok.x-beamtalk.answer:unknown_field")
+      equals: #("ok.x-willow.answer:unknown_field")
     self
       assert: (self errors: "\{exitChecks: []}")
-      equals: #("ok.x-beamtalk.exitChecks:unknown_field")
+      equals: #("ok.x-willow.exitChecks:unknown_field")

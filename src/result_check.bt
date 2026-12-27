@@ -23,7 +23,7 @@ Object subclass: ResultCheck
 
   /// What only the stage of a worker has.
   class checkKind: n :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
-    extension := stage child: BeamtalkExtension key
+    extension := stage child: (BeamtalkExtension keyIn: stage)
     beside := extension
       forbid: #("exitChecks")
       because: "a stage with a `result` has its checks under the verdicts"

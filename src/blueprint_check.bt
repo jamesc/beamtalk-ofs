@@ -68,9 +68,9 @@ Object subclass: BlueprintCheck
     ways := self waysOf: stage
     (stage child: "gates") entries flatMap: [:entry |
       #[_name, gate] := entry
-      gate
-        at: BeamtalkExtension key
-        check: [:n |
+      (BeamtalkExtension nodeIn: gate) match: [
+        nil -> #();
+        n ->
           n
             at: "whenMerged"
             check: [:v |
@@ -82,7 +82,7 @@ Object subclass: BlueprintCheck
                     message: "must be a stage in this stage's own 'to', or 'end' if that is there"
                 ]
             ]
-        ]
+      ]
     ]
 
   /// The repository that a check runs in, on entering or on leaving, is one of the factory.

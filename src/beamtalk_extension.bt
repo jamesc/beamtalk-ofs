@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// BeamtalkExtension — the one place that knows what may stand under
-/// `x-beamtalk`, the key for what this runtime adds to the spec.
+/// `x-willow`, the key for what this runtime adds to the spec.
 ///
 /// The spec allows fields that start with `x-` and gives them no meaning. Those of
 /// others are let through unseen. This one is ours, so a slip in it is an error and
@@ -10,11 +10,27 @@
 /// has none (see `SpecNode allow:`).
 ///
 /// To add a key, put it into `rulesAt:` with its rules, and if the place is new, list
-/// `key` among the fields that its class allows.
+/// `keys` among the fields that its class allows.
+///
+/// `x-beamtalk` is the field's old name and means the same. A file can use either, but not both at
+/// one place. All others ask here for the field, so `keys` alone knows the old name. Once that is
+/// gone from `keys`, it is let through unseen like any other `x-` field, so refuse it then.
 Object subclass: BeamtalkExtension
 
   /// The field's name.
-  class key -> String => "x-beamtalk"
+  class key -> String => "x-willow"
+
+  /// The names that it can have in a file.
+  class keys -> List(String) => #(self key, "x-beamtalk")
+
+  /// The name that it has in `n`, or `key` if it isn't there.
+  class keyIn: n :: SpecNode -> String =>
+    self keys detect: [:k | n has: k] ifNone: [self key]
+
+  /// The field in `n`, or nil.
+  class nodeIn: n :: SpecNode -> SpecNode | Nil =>
+    name := self keyIn: n
+    (n has: name) ifTrue: [n child: name] ifFalse: [nil]
 
   /// The keys that may be under it at `place`, each with the rules for its value.
   class rulesAt: place :: Symbol -> Dictionary(String, Block(SpecNode, List(ValidationError))) =>
@@ -43,7 +59,8 @@ Object subclass: BeamtalkExtension
 
   /// The rules for the field in `n`, a mapping that is a `place`.
   class checkIn: n :: SpecNode at: place :: Symbol -> List(ValidationError) =>
-    n at: self key check: [:v | self check: v at: place]
+    (n atMostOne: self keys)
+      ++ (self keys flatMap: [:k | n at: k check: [:v | self check: v at: place]])
 
   class check: node :: SpecNode at: place :: Symbol -> List(ValidationError) =>
     node mapping: [:n |
@@ -109,9 +126,8 @@ Object subclass: BeamtalkExtension
     ]
 
   class child: name :: String in: n :: SpecNode -> SpecNode | Nil =>
-    (n has: self key) ifFalse: [^nil]
-    extension := n child: self key
-    (extension has: name) ifTrue: [extension child: name] ifFalse: [nil]
+    extension := self nodeIn: n
+    (extension notNil and: [extension has: name]) ifTrue: [extension child: name] ifFalse: [nil]
 
   /// An answer is for a button, so it is one short line, just as it is sent.
   class checkAnswer: n :: SpecNode -> List(ValidationError) =>

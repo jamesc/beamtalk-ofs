@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// `exitChecks` and `entryChecks` of a stage, and where `x-beamtalk` may stand. These are not in
+/// `exitChecks` and `entryChecks` of a stage, and where `x-willow` may stand. These are not in
 /// `rules.tsv`, since the spec's schemas let any `x-` field through.
 TestCase subclass: ExitChecksTest
 
@@ -51,18 +51,16 @@ TestCase subclass: ExitChecksTest
       Result ok: _ -> #();
       Result error: errors ->
         errors collect: [:e |
-          "{e field replaceAll: "blueprint.stages.build.stages.code.x-beamtalk" with: "X"}:{e rule asString}"
+          "{e field replaceAll: "blueprint.stages.build.stages.code.x-willow" with: "X"}:{e rule asString}"
         ]
     ]
 
   /// The errors of a check with these fields.
-  check: fields => self errors: "x-beamtalk: \{exitChecks: [\{{fields}}]}"
+  check: fields => self errors: "x-willow: \{exitChecks: [\{{fields}}]}"
 
   testTheyAreInTheResolvedStage =>
     checks := "exitChecks: [\{run: just ci-changed, in: app, timeout: 60m}, \{run: ./x --a=b}]"
-    made := self
-      resolve: "x-beamtalk: \{{checks}}"
-      build: "x-beamtalk: \{exitChecks: [\{run: make}]}"
+    made := self resolve: "x-willow: \{{checks}}" build: "x-willow: \{exitChecks: [\{run: make}]}"
     f := made unwrap
     build := f blueprint stage: "build"
     self
@@ -76,33 +74,27 @@ TestCase subclass: ExitChecksTest
       )
 
   testAStageWithoutThemHasNone =>
-    f := (self resolve: "x-other: \{exitChecks: 1}" build: "x-beamtalk: \{}") unwrap
+    f := (self resolve: "x-other: \{exitChecks: 1}" build: "x-willow: \{}") unwrap
     self assert: (f blueprint stage: "build") exitChecks equals: #()
 
   testUnknownKeysAreErrors =>
-    self
-      assert: (self errors: "x-beamtalk: \{exitCheck: []}")
-      equals: #("X.exitCheck:unknown_field")
-    self
-      assert: (self check: "run: make, dir: app")
-      equals: #("X.exitChecks[0].dir:unknown_field")
+    self assert: (self errors: "x-willow: \{exitCheck: []}") equals: #("X.exitCheck:unknown_field")
+    self assert: (self check: "run: make, dir: app") equals: #("X.exitChecks[0].dir:unknown_field")
     // what others put under theirs is none of our business, also in ours
-    self
-      assert: (self errors: "x-beamtalk: \{x-other: 1}")
-      equals: #()
+    self assert: (self errors: "x-willow: \{x-other: 1}") equals: #()
 
   testTheFieldIsAnErrorWhereItMeansNothing =>
-    yaml := "\{platform: \{linux: \{dockerImage: i}}, x-beamtalk: \{}}"
+    yaml := "\{platform: \{linux: \{dockerImage: i}}, x-willow: \{}}"
     runner := (self tree: #{"runners/r.yaml" => yaml}) resources first
     wrong := FactoryValidator check: runner
     self
       assert: (wrong collect: [:e | "{e field}:{e rule asString}"])
-      equals: #("x-beamtalk:unknown_field")
+      equals: #("x-willow:unknown_field")
 
   testTheListHasToHaveSomething =>
-    self assert: (self errors: "x-beamtalk: 1") equals: #("X:type")
-    self assert: (self errors: "x-beamtalk: \{exitChecks: []}") equals: #("X.exitChecks:range")
-    self assert: (self errors: "x-beamtalk: \{exitChecks: make}") equals: #("X.exitChecks:type")
+    self assert: (self errors: "x-willow: 1") equals: #("X:type")
+    self assert: (self errors: "x-willow: \{exitChecks: []}") equals: #("X.exitChecks:range")
+    self assert: (self errors: "x-willow: \{exitChecks: make}") equals: #("X.exitChecks:type")
     self assert: (self check: "in: app") equals: #("X.exitChecks[0].run:required")
 
   testACommandIsPlainWords =>
@@ -128,8 +120,8 @@ TestCase subclass: ExitChecksTest
   testEntryChecksAreInTheResolvedStage =>
     checks := "entryChecks: [\{run: just build, in: app, timeout: 60m}, \{run: just lint}]"
     made := self
-      resolve: "x-beamtalk: \{{checks}, exitChecks: [\{run: just ci}]}"
-      build: "x-beamtalk: \{entryChecks: [\{run: make}]}"
+      resolve: "x-willow: \{{checks}, exitChecks: [\{run: just ci}]}"
+      build: "x-willow: \{entryChecks: [\{run: make}]}"
     build := made unwrap blueprint stage: "build"
     self assert: build entryChecks equals: #(ExitCheck run: "make" in: nil timeoutMs: nil)
     self assert: build exitChecks equals: #()
@@ -155,21 +147,21 @@ TestCase subclass: ExitChecksTest
       #("[\{run: a, in: other}]", "X.entryChecks[0].in:unknown_reference")
     )
       do: [:each |
-        self assert: (self errors: "x-beamtalk: \{entryChecks: {each first}}") equals: #(each last)
+        self assert: (self errors: "x-willow: \{entryChecks: {each first}}") equals: #(each last)
       ]
 
   testNothingWaitsForThePullRequestOnEntering =>
     self
-      assert: (self errors: "x-beamtalk: \{entryChecks: [\{run: a}, \{pullRequest: green}]}")
+      assert: (self errors: "x-willow: \{entryChecks: [\{run: a}, \{pullRequest: green}]}")
       equals: #("X.entryChecks[1]:exclusive")
 
   // --- The pull request ---
 
   /// The error for each list of checks, of a stage that goes on to `end`.
-  checks: list => self errors: "x-beamtalk: \{exitChecks: [{list}]}"
+  checks: list => self errors: "x-willow: \{exitChecks: [{list}]}"
 
   testItWaitsForThePullRequest =>
-    checks := "x-beamtalk: \{exitChecks: [\{run: make}, \{pullRequest: green, timeout: 48h}]}"
+    checks := "x-willow: \{exitChecks: [\{run: make}, \{pullRequest: green, timeout: 48h}]}"
     code := ((self resolve: checks build: "") unwrap blueprint stage: "build") scope stage: "code"
     self
       assert: code exitChecks
@@ -210,7 +202,7 @@ TestCase subclass: ExitChecksTest
         equals: #("X.exitChecks[0].otherwise:unknown_reference")
     ]
     files := (self
-      filesWith: "x-beamtalk: \{exitChecks: [\{pullRequest: green, otherwise: code}]}"
+      filesWith: "x-willow: \{exitChecks: [\{pullRequest: green, otherwise: code}]}"
       build: ""
     )
     text := (files at: "factory.yaml")
@@ -222,17 +214,15 @@ TestCase subclass: ExitChecksTest
 
   /// The errors of a gate that leads there once the pull request is merged.
   merged: way =>
-    (self errors: "gates: \{ok: \{prompt: p, outputs: o, x-beamtalk: \{whenMerged: {way}}}}")
-      collect: [:e |
-        e replaceAll: "blueprint.stages.build.stages.code.gates.ok.x-beamtalk" with: "X"
-      ]
+    (self errors: "gates: \{ok: \{prompt: p, outputs: o, x-willow: \{whenMerged: {way}}}}")
+      collect: [:e | e replaceAll: "blueprint.stages.build.stages.code.gates.ok.x-willow" with: "X"]
 
   testWhereAGateLeadsIsOneOfTheStagesOwn =>
     self assert: (self merged: "end") equals: #()
     #("code", "build", "nowhere")
       do: [:way | self assert: (self merged: way) equals: #("X.whenMerged:unknown_reference")]
     files := (self
-      filesWith: "gates: \{ok: \{prompt: p, outputs: o, x-beamtalk: \{whenMerged: code}}}"
+      filesWith: "gates: \{ok: \{prompt: p, outputs: o, x-willow: \{whenMerged: code}}}"
       build: ""
     )
     text := (files at: "factory.yaml")
@@ -245,8 +235,8 @@ TestCase subclass: ExitChecksTest
   // --- What is written to an issue ---
   testWhatAStageWritesToAnIssueIsRead =>
     files := self
-      filesWith: "x-beamtalk: \{issue: \{plan: note}}"
-      build: "x-beamtalk: \{issue: \{proposal: note, duplicate: same}}"
+      filesWith: "x-willow: \{issue: \{plan: note}}"
+      build: "x-willow: \{issue: \{proposal: note, duplicate: same}}"
     noted := "        note:\n          worker: c\n          prompt: p\n          gates: \{same: \{prompt: p, outputs: o}}\n          to: end\n"
     text := (files at: "factory.yaml") trimRight ++ "\n" ++ noted
     found := FactoryResolver resolve: (self tree: (files at: "factory.yaml" put: text))
@@ -275,5 +265,5 @@ TestCase subclass: ExitChecksTest
       #("\{plan: a, title: b}", "X.issue.title:unknown_field")
     )
       do: [:each |
-        self assert: (self errors: "x-beamtalk: \{issue: {each first}}") equals: #(each last)
+        self assert: (self errors: "x-willow: \{issue: {each first}}") equals: #(each last)
       ]
