@@ -183,6 +183,7 @@ Object subclass: FactoryResolver
       #scope => s scope ifNotNil: [:inner | self scope: inner in: ctx],
       #gates => s gates,
       #to => s to,
+      #entryChecks => s entryChecks,
       #exitChecks => s exitChecks,
       #pullRequestCheck => s pullRequestCheck
     }

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// ExitCheck — an entry of `exitChecks` of a stage: a command that has to pass
-/// before the stage is left.
+/// before the stage is left. An entry of `entryChecks` is one too: that has to pass before
+/// any work of the stage begins.
 ///
 /// `run` is the command, as words with one space between them: no shell reads it, so
 /// nothing that would mean something to one is allowed. `in` is the name of the

@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// `exitChecks` of a stage, and where `x-beamtalk` may stand. These are not in
+/// `exitChecks` and `entryChecks` of a stage, and where `x-beamtalk` may stand. These are not in
 /// `rules.tsv`, since the spec's schemas let any `x-` field through.
 TestCase subclass: ExitChecksTest
 
@@ -123,6 +123,45 @@ TestCase subclass: ExitChecksTest
 
   testTheRepositoryIsOneOfTheFactory =>
     self assert: (self check: "run: a, in: other") equals: #("X.exitChecks[0].in:unknown_reference")
+
+  // --- On entering ---
+  testEntryChecksAreInTheResolvedStage =>
+    checks := "entryChecks: [\{run: just build, in: app, timeout: 60m}, \{run: just lint}]"
+    made := self
+      resolve: "x-beamtalk: \{{checks}, exitChecks: [\{run: just ci}]}"
+      build: "x-beamtalk: \{entryChecks: [\{run: make}]}"
+    build := made unwrap blueprint stage: "build"
+    self assert: build entryChecks equals: #(ExitCheck run: "make" in: nil timeoutMs: nil)
+    self assert: build exitChecks equals: #()
+    code := build scope stage: "code"
+    self
+      assert: code entryChecks
+      equals: #(
+        ExitCheck run: "just build" in: "app" timeoutMs: 3600000,
+        ExitCheck run: "just lint" in: nil timeoutMs: nil
+      )
+    self
+      assert: code exitChecks
+      equals: #(ExitCheck run: "just ci" in: nil timeoutMs: nil)
+
+  testEntryChecksHaveTheSameRules =>
+    #(
+      #("[]", "X.entryChecks:range"),
+      #("make", "X.entryChecks:type"),
+      #("[\{in: app}]", "X.entryChecks[0].run:required"),
+      #("[\{run: 'a && b'}]", "X.entryChecks[0].run:format"),
+      #("[\{run: a, timeout: 25h}]", "X.entryChecks[0].timeout:range"),
+      #("[\{run: a, dir: app}]", "X.entryChecks[0].dir:unknown_field"),
+      #("[\{run: a, in: other}]", "X.entryChecks[0].in:unknown_reference")
+    )
+      do: [:each |
+        self assert: (self errors: "x-beamtalk: \{entryChecks: {each first}}") equals: #(each last)
+      ]
+
+  testNothingWaitsForThePullRequestOnEntering =>
+    self
+      assert: (self errors: "x-beamtalk: \{entryChecks: [\{run: a}, \{pullRequest: green}]}")
+      equals: #("X.entryChecks[1]:exclusive")
 
   // --- The pull request ---
 
