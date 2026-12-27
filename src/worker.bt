@@ -9,7 +9,8 @@
 /// `factory.yaml`. `skills` are those the worker sees, ordered by name: the
 /// shared ones and its own, its own winning where both have a name. `plugins` are those it
 /// names under `x-beamtalk`, in that order; see `BeamtalkExtension`. `toDoList` is from there
-/// too: whether the runtime should ask its agent to keep a to-do list.
+/// too: whether the runtime should ask its agent to keep a to-do list. So are `needs`, commands
+/// that tell whether the machine has what the worker needs; see `MachineNeed`.
 Value subclass: Worker
   field: path :: String = ""
   field: name :: String = ""
@@ -22,3 +23,4 @@ Value subclass: Worker
   field: skills :: List(Skill) = #()
   field: plugins :: List(PluginSpec) = #()
   field: toDoList :: Boolean = false
+  field: needs :: List(MachineNeed) = #()

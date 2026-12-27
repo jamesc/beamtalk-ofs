@@ -1,0 +1,57 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `needs` under `x-beamtalk` in a worker.
+TestCase subclass: MachineNeedsTest
+
+  resolve: extension =>
+    files := #{
+      "factory.yaml" => "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n",
+      "workers/f/worker.md" => "workerRole: foreman\n{extension}"
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: "Do it."
+        ]
+      }
+      )
+
+  needs: text =>
+    (self resolve: "x-beamtalk: \{needs: {text}}") unwrap workers first needs
+
+  errors: text =>
+    (self resolve: "x-beamtalk: \{needs: {text}}") error
+      collect: [:e | "{e field replaceAll: "x-beamtalk.needs" with: "N"}:{e rule asString}"]
+
+  testAWorkerHasItsNeedsInOrder =>
+    self
+      assert: (self needs: "[\{run: python3 -m pip show PyYAML, fix: 'pip install ""PyYAML""'}, \{run: just check-tools}]"
+      )
+      equals: #(
+        MachineNeed run: "python3 -m pip show PyYAML" fix: "pip install ""PyYAML""",
+        MachineNeed run: "just check-tools" fix: nil
+      )
+
+  testWithoutThemThereAreNone =>
+    self assert: (self resolve: "") unwrap workers first needs equals: #()
+
+  testWhatIsWrong =>
+    #(
+      {"[]", "N:range"},
+      {"1", "N:type"},
+      {"[just]", "N[0]:type"},
+      {"[\{fix: x}]", "N[0].run:required"},
+      {"[\{run: a && b}]", "N[0].run:format"},
+      {"[\{run: a, in: b}]", "N[0].in:unknown_field"},
+      {"[\{run: a, fix: ""x\\ny""}]", "N[0].fix:format"},
+      {"[\{run: a, fix: 1}]", "N[0].fix:type"}
+    )
+      do: [:case |
+        {text, expected} := case
+        self assert: (self errors: text) equals: #(expected)
+      ]

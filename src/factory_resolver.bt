@@ -70,7 +70,8 @@ Object subclass: FactoryResolver
       #skills => self skillsOf: w name in: ctx,
       #plugins => w plugins
         flatMap: [:name | ctx factory attachedPlugins select: [:p | p name =:= name]],
-      #toDoList => w toDoList
+      #toDoList => w toDoList,
+      #needs => w needs
     }
 
   /// The skills a worker sees: its own, those of the factory whose name it does

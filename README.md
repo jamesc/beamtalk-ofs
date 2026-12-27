@@ -333,6 +333,22 @@ x-beamtalk:
 `Worker toDoList` has it; it is `false` if the field is left out. How the agent is asked is up to
 the runtime. **A runtime that doesn't know the field doesn't ask.**
 
+**What a worker needs of the machine.** Commands that succeed on a machine that has all of it:
+
+```yaml
+# workers/<name>/worker.md
+x-beamtalk:
+  needs:
+    - run: python3 -m pip show PyYAML
+      fix: python3 -m pip install PyYAML    # what a person can enter if it fails; may be left out
+    - run: just check-tools
+```
+
+`Worker needs` has them as `MachineNeed` values. `run` is a command as in `exitChecks`: plain words, and no
+shell reads it. `fix` is one line of at most 200 characters, for a person to read; nothing runs it. When the
+commands run, in which directory, and whether they may at all, is up to the runtime. **A runtime that doesn't know
+the field doesn't look.**
+
 ### Rejected for now
 
 These are valid in the spec but are `#unsupported` errors here:

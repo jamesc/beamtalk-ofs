@@ -1,0 +1,33 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// MachineNeed — an entry of `needs` of a worker: a command that succeeds on a machine that has
+/// what the worker needs, such as a library.
+///
+/// `run` is the command, in plain words as that of an `ExitCheck`. `fix` is what a person can
+/// enter if it fails, or nil. That is a text to show and is never run.
+Value subclass: MachineNeed
+  field: run :: String = ""
+  field: fix :: String | Nil = nil
+
+  class fields -> List(String) => #("run", "fix")
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: self fields,
+        n require: #("run"),
+        n at: "run" check: [:v | ExitCheck checkRun: v],
+        n at: "fix" check: [:v | self checkFix: v]
+      ) flatten
+    ]
+
+  class checkFix: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:s |
+        s size <= 200 and: [s matchesRegex: "^[^\\p\{C}\\p\{Z}]+( [^\\p\{C}\\p\{Z}]+)*\\z"]
+      ]
+      form: "one line of at most 200 characters, with single spaces between the words"
+
+  class from: n :: SpecNode -> MachineNeed =>
+    MachineNeed run: (n get: "run") fix: (n get: "fix")
