@@ -22,7 +22,8 @@ Object subclass: BeamtalkExtension
       #stage -> #{"exitChecks" => [:v | self checkExitChecks: v]};
       #gate -> #{"answers" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1]};
       #factory -> #{"plugins" => [:v | PluginSpec checkMap: v]};
-      #worker -> #{"plugins" => [:v | v uniqueList: [:i | i nonBlank]]};
+      #worker ->
+        #{"plugins" => [:v | v uniqueList: [:i | i nonBlank]], "toDoList" => [:v | v boolean]};
       _ -> #{}
     ]
 
@@ -64,6 +65,13 @@ Object subclass: BeamtalkExtension
     (self child: "plugins" in: n) match: [
       nil -> #();
       plugins -> plugins items
+    ]
+
+  /// Whether the worker in `n` is to be asked for a to-do list. Off unless it says so.
+  class toDoListIn: n :: SpecNode -> Boolean =>
+    (self child: "toDoList" in: n) match: [
+      nil -> false;
+      wanted -> wanted value =:= true
     ]
 
   class child: name :: String in: n :: SpecNode -> SpecNode | Nil =>

@@ -322,6 +322,17 @@ which isn't declared is an error. What is in the repository is not looked at her
 `PluginSpec neededBy:` tells a runtime what to fetch, and the rest is up to it. **A runtime that
 doesn't know the field gives the worker no plugins.**
 
+**A to-do list.** A worker can say that its agent should keep one, so that people see how far it is:
+
+```yaml
+# workers/<name>/worker.md
+x-beamtalk:
+  toDoList: true
+```
+
+`Worker toDoList` has it; it is `false` if the field is left out. How the agent is asked is up to
+the runtime. **A runtime that doesn't know the field doesn't ask.**
+
 ### Rejected for now
 
 These are valid in the spec but are `#unsupported` errors here:

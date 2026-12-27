@@ -71,7 +71,8 @@ TestCase subclass: FactoryResolverTest
       ),
       "workers/a/worker.md" => self yaml: #(
         "description: a worker", "workerRole: implement", "runner: r1", "secrets: [WS]",
-        "mcpServers: \{wm: \{command: wc}}", "requiredRepos: [\{owner: o, name: r}]"
+        "mcpServers: \{wm: \{command: wc}}", "requiredRepos: [\{owner: o, name: r}]",
+        "x-beamtalk: \{toDoList: true}"
       ),
       "automations/x/automation.md" => self yaml: #(
         "displayName: X", "enabled: false", "stage: t",
