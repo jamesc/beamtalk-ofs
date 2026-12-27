@@ -25,24 +25,10 @@ Value subclass: FactorySpec
 
   class fields -> List(String) =>
     #(
-      "schemaVersion",
-      "name",
-      "description",
-      "codeForges",
-      "repositories",
-      "secrets",
-      "mcpServers",
-      "hooks",
-      "networkPolicy",
-      "cloudProviders",
-      "integrations",
-      "extends",
-      "workerDefaults",
-      "agentDefaults",
-      "scorerDefaults",
-      "blueprint",
-      BeamtalkExtension key
-    )
+      "schemaVersion", "name", "description", "codeForges", "repositories", "secrets", "mcpServers",
+      "hooks", "networkPolicy", "cloudProviders", "integrations", "extends", "workerDefaults",
+      "agentDefaults", "scorerDefaults", "blueprint"
+    ) ++ BeamtalkExtension keys
 
   class check: n :: SpecNode -> List(ValidationError) =>
     #(

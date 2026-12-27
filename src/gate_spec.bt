@@ -6,7 +6,7 @@
 /// `when` is the condition that opens it, in prose, or nil when it always
 /// opens. `outputs` describes the answers that later edges may refer to. `answers` are
 /// those that the author has named, and `whenMerged` is the stage to go to, or `end`, once the
-/// pull request of the task is merged, or nil; both are from `x-beamtalk`, see `BeamtalkExtension`.
+/// pull request of the task is merged, or nil; both are from `x-willow`, see `BeamtalkExtension`.
 Value subclass: GateSpec
   field: name :: String = ""
   field: when :: String | Nil = nil
@@ -31,7 +31,7 @@ Value subclass: GateSpec
   class check: node :: SpecNode -> List(ValidationError) =>
     node mapping: [:n |
       #(
-        n allow: #("when", "prompt", "outputs", BeamtalkExtension key),
+        n allow: #("when", "prompt", "outputs") ++ BeamtalkExtension keys,
         n require: #("prompt", "outputs"),
         n at: "when" check: [:v | v nonBlank],
         n at: "prompt" check: [:v | v nonBlank],

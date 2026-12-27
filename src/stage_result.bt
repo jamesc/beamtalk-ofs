@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// StageResult — the form in which a stage says that it is done, from `x-beamtalk: result`.
+/// StageResult — the form in which a stage says that it is done, from `x-willow: result`.
 ///
 /// `verdicts` are all that it can say, in the order of the file. `gives` is what else it hands
 /// over: a `task`, a `plan`, `commits` or `findings`. It is nil for a stage that has stages,

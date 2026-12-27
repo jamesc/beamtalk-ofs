@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// StageVerdict — one thing that a stage can say when it is done, from the `verdicts` of
-/// its `x-beamtalk: result`.
+/// its `x-willow: result`.
 ///
 /// It leads to `stage`, one of the stage's own ways on or `end`, or opens `gate`; the other is
 /// nil. `when` says what it means: its own text, or else that of the way or the gate.

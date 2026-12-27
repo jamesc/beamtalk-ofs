@@ -36,7 +36,7 @@ TestCase subclass: StageResultTest
       "      prompt: p",
       (gates isNil ifTrue: [""] ifFalse: ["      gates: \{{gates}}"]),
       "      to: [{to}]",
-      "      x-beamtalk: \{result: \{{result}}}",
+      "      x-willow: \{result: \{{result}}}",
       "    next: \{worker: c, prompt: p, to: end}"
     ) join: "\n"
     )
@@ -46,7 +46,7 @@ TestCase subclass: StageResultTest
       Result ok: _ -> #();
       Result error: errors ->
         errors collect: [:e |
-          "{(e field replaceAll: "blueprint.stages.triage" with: "T") replaceAll: "x-beamtalk.result" with: "R"}:{e rule asString}"
+          "{(e field replaceAll: "blueprint.stages.triage" with: "T") replaceAll: "x-willow.result" with: "R"}:{e rule asString}"
         ]
     ]
 
@@ -69,22 +69,21 @@ TestCase subclass: StageResultTest
     #(
       "    triage:", "      worker: t", "      start: \{to: look}",
       "      to: [\{stage: end, when: nothing}, \{stage: build, when: go on}]",
-      "      x-beamtalk: \{result: \{verdicts: \{clear: stage:build, closed: end, has: end}}}",
+      "      x-willow: \{result: \{verdicts: \{clear: stage:build, closed: end, has: end}}}",
       "      stages:", "        look:", "          worker: t", "          prompt: p",
       "          gates: \{duplicate: \{when: the same, prompt: p, outputs: o}}",
       "          to: [\{stage: end, when: it is there}, \{stage: record, when: anything else}]",
-      "          x-beamtalk:", "            result:", "              gives: task",
+      "          x-willow:", "            result:", "              gives: task",
       "              verdicts:",
       "                clear: \{to: stage:record, when: it can be planned}",
       "                has: end", "                duplicate: gate:duplicate",
       "                closed: \{to: stage:record, after: duplicate, when: yes it is}",
       "        record: \{worker: c, prompt: p, to: end}", "    build:", "      worker: c",
       "      prompt: p", "      to: [\{stage: triage, when: wrong}, \{stage: end, when: merged}]",
-      "      x-beamtalk:", "        result:", "          gives: findings",
-      "          ask: Is it so?", "          verdicts:", "            mend:",
-      "              to: stage:triage", "            clean:", "              to: end",
-      "              when: all is well", "              checks:",
-      "                - \{run: just ci, in: app, timeout: 5m}",
+      "      x-willow:", "        result:", "          gives: findings", "          ask: Is it so?",
+      "          verdicts:", "            mend:", "              to: stage:triage",
+      "            clean:", "              to: end", "              when: all is well",
+      "              checks:", "                - \{run: just ci, in: app, timeout: 5m}",
       "                - \{pullRequest: green, otherwise: triage, whenMerged: end, timeout: 72h}"
     ) join: "\n"
 
@@ -171,7 +170,7 @@ TestCase subclass: StageResultTest
     self assert: (self errors: byCheck) equals: #()
     made := self
       one: self ways
-      gates: "g: \{when: w, prompt: p, outputs: o, x-beamtalk: \{whenMerged: end}}"
+      gates: "g: \{when: w, prompt: p, outputs: o, x-willow: \{whenMerged: end}}"
       result: "gives: task, verdicts: \{a: stage:next, c: gate:g}"
     self assert: (self errorsOf: made) equals: #()
 
@@ -208,7 +207,7 @@ TestCase subclass: StageResultTest
     self assert: (found includes: "blueprint.stages.build.R.verdicts.mend.to:unknown_reference")
     simple := #(
       "    triage:", "      worker: t", "      prompt: p", "      to: end",
-      "      x-beamtalk: \{result: \{gives: commits, verdicts: \{done: end}}}"
+      "      x-willow: \{result: \{gives: commits, verdicts: \{done: end}}}"
     ) join: "\n"
     self assert: (self errorsOf: (self resolve: simple)) equals: #("T.R.verdicts.done:required")
 
@@ -290,7 +289,7 @@ TestCase subclass: StageResultTest
   /// verdict can say what happens on a merge.
   testExitChecksStayForStagesWithoutAResult =>
     checks := ", exitChecks: [\{pullRequest: green}]"
-    base := "    triage: \{worker: t, prompt: p, to: \{TO}, x-beamtalk: \{EXT}}"
+    base := "    triage: \{worker: t, prompt: p, to: \{TO}, x-willow: \{EXT}}"
     of := [:ext |
       self errorsOf: (self resolve: ((base replaceAll: "\{TO}" with: "[\{stage: end, when: w}]")
         replaceAll: "\{EXT}"
@@ -300,7 +299,7 @@ TestCase subclass: StageResultTest
     ]
     self
       assert: (of value: "result: \{gives: plan, verdicts: \{a: end}}{checks}")
-      equals: #("T.x-beamtalk.exitChecks:exclusive")
+      equals: #("T.x-willow.exitChecks:exclusive")
     self
       assert: (of value: "exitChecks: [\{pullRequest: green, whenMerged: end}]")
-      equals: #("T.x-beamtalk.exitChecks[0].whenMerged:unknown_field")
+      equals: #("T.x-willow.exitChecks[0].whenMerged:unknown_field")

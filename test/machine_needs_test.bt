@@ -1,7 +1,7 @@
 // Copyright 2026 ofs authors
 // SPDX-License-Identifier: Apache-2.0
 
-/// `needs` under `x-beamtalk` in a worker.
+/// `needs` under `x-willow` in a worker.
 TestCase subclass: MachineNeedsTest
 
   resolve: extension =>
@@ -22,11 +22,11 @@ TestCase subclass: MachineNeedsTest
       )
 
   needs: text =>
-    (self resolve: "x-beamtalk: \{needs: {text}}") unwrap workers first needs
+    (self resolve: "x-willow: \{needs: {text}}") unwrap workers first needs
 
   errors: text =>
-    (self resolve: "x-beamtalk: \{needs: {text}}") error
-      collect: [:e | "{e field replaceAll: "x-beamtalk.needs" with: "N"}:{e rule asString}"]
+    (self resolve: "x-willow: \{needs: {text}}") error
+      collect: [:e | "{e field replaceAll: "x-willow.needs" with: "N"}:{e rule asString}"]
 
   testAWorkerHasItsNeedsInOrder =>
     self

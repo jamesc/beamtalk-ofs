@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// IssueWrite — what a stage writes to the issue of its task in an issue tracker, from
-/// `x-beamtalk: issue`. There are two kinds:
+/// `x-willow: issue`. There are two kinds:
 ///
 /// - `proposal` names the stage whose output proposes what to change on the issue. `duplicate` is a
 ///   gate of that stage, or nil: only a person's yes there makes the issue a duplicate of another.
