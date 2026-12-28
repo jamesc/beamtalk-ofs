@@ -1,0 +1,39 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `tokens` under `x-willow` in `factory.yaml`.
+TestCase subclass: TaskTokensTest
+
+  resolve: extension =>
+    head := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n"
+    files := #{
+      "factory.yaml" => head ++ extension,
+      "workers/f/worker.md" => "workerRole: foreman\n"
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: "Do it."
+        ]
+      }
+      )
+
+  testItIsNilUnlessTheFactorySaysOne =>
+    #("", "x-willow: \{}") do: [:each | self assert: (self resolve: each) unwrap tokens equals: nil]
+    #("x-willow", "x-beamtalk") do: [:key |
+      found := (self resolve: "{key}: \{tokens: 3000000}") unwrap
+      self assert: found tokens equals: 3000000
+    ]
+    // Whole as in JSON Schema.
+    self assert: (self resolve: "x-willow: \{tokens: 4.0}") unwrap tokens equals: 4
+
+  testOnlyAWholeNumberFromOneOn =>
+    #("0", "-5", "1.5", "3M", "'3'", "null", "[]") do: [:value |
+      errors := (self resolve: "x-willow: \{tokens: {value}}") error
+      fields := errors collect: [:e | "{e path}:{e field}"]
+      self assert: fields equals: #("factory.yaml:x-willow.tokens")
+    ]

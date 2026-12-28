@@ -47,7 +47,8 @@ Object subclass: BeamtalkExtension
           "answers" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1],
           "whenMerged" => [:v | v nonBlank]
         };
-      #factory -> #{"plugins" => [:v | PluginSpec checkMap: v]};
+      #factory ->
+        #{"plugins" => [:v | PluginSpec checkMap: v], "tokens" => [:v | v positiveInteger]};
       #worker ->
         #{
           "needs" => [:v | v list: [:i | MachineNeed check: i] min: 1],
@@ -109,6 +110,13 @@ Object subclass: BeamtalkExtension
     (self child: "plugins" in: n) match: [
       nil -> #();
       plugins -> plugins items
+    ]
+
+  /// How many tokens a task of the factory in `n` may use at most, or nil if it doesn't say.
+  class tokensIn: n :: SpecNode -> Integer | Nil =>
+    (self child: "tokens" in: n) match: [
+      nil -> nil;
+      count -> count value truncated
     ]
 
   /// Whether the worker in `n` is to be asked for a to-do list. Off unless it says so.

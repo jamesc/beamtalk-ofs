@@ -54,7 +54,8 @@ Object subclass: FactoryResolver
       #webhooks => d webhooks,
       #scorers => d scorers collect: [:s | self scorer: s in: ctx],
       #suites => d suites,
-      #tasks => d tasks
+      #tasks => d tasks,
+      #tokens => f tokens
     }
 
   class worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>
