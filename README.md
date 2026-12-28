@@ -417,6 +417,16 @@ which isn't declared is an error. What is in the repository is not looked at her
 `PluginSpec neededBy:` tells a runtime what to fetch, and the rest is up to it. **A runtime that
 doesn't know the field gives the worker no plugins.**
 
+**A limit of tokens.** `factory.yaml` can say how many tokens a task may use at most, as a whole number:
+
+```yaml
+x-willow:
+  tokens: 3000000
+```
+
+`Factory tokens` has it; it is `nil` if the field is left out. What counts, and what happens at the limit, is up to
+the runtime. It should only ever lower a limit that its operator has set.
+
 **A to-do list.** A worker can say that its agent should keep one, so that people see how far it is:
 
 ```yaml

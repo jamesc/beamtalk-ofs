@@ -19,6 +19,8 @@ Value subclass: FactorySpec
   field: scorerDefaults :: SettingsSpec = SettingsSpec new
   field: blueprint :: ScopeSpec | Nil = nil
   field: plugins :: List(PluginSpec) = #()
+  /// How many tokens a task may use at most, from `x-willow`, or nil.
+  field: tokens :: Integer | Nil = nil
 
   /// The spec version this library reads.
   class schemaVersion -> String => "0.2.0"
@@ -77,7 +79,8 @@ Value subclass: FactorySpec
       #scorerDefaults => (n build: "scorerDefaults" with: [:s | SettingsSpec from: s])
         ifNil: [SettingsSpec new],
       #blueprint => n build: "blueprint" with: [:b | ScopeSpec from: b],
-      #plugins => BeamtalkExtension pluginsIn: n
+      #plugins => BeamtalkExtension pluginsIn: n,
+      #tokens => BeamtalkExtension tokensIn: n
     }
 
   /// `repositories` with the code forge filled in where the factory has only

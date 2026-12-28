@@ -28,6 +28,9 @@ Value subclass: Factory
   field: scorers :: List(Scorer) = #()
   field: suites :: List(BenchmarkSuiteSpec) = #()
   field: tasks :: List(BenchmarkTaskSpec) = #()
+  /// How many tokens a task may use at most, or nil if the factory doesn't say; see
+  /// `BeamtalkExtension`. What counts as a token is up to the runtime.
+  field: tokens :: Integer | Nil = nil
 
   /// The worker with a name, or nil.
   worker: name :: String -> Worker | Nil =>

@@ -67,7 +67,8 @@ TestCase subclass: FactoryResolverTest
         "      gates: \{g: \{when: w, prompt: gp, outputs: go}}", "      to: n",
         "      x-willow: \{entryChecks: [\{run: just build, in: r}], exitChecks: [\{run: just ci, in: r, timeout: 90s}, \{pullRequest: green, otherwise: n, timeout: 48h}], issue: \{plan: t}}",
         "    n:", "      worker: a", "      start: \{to: t}",
-        "      stages: \{t: \{worker: a, prompt: do t, to: end}}", "      to: end"
+        "      stages: \{t: \{worker: a, prompt: do t, to: end}}", "      to: end",
+        "x-willow: \{tokens: 5}"
       ),
       "workers/a/worker.md" => self yaml: #(
         "description: a worker", "workerRole: implement", "runner: r1", "secrets: [WS]",
