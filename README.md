@@ -237,7 +237,7 @@ hand; `ofs` has no JSON Schema engine.
 
 The spec lets a runtime add fields of its own if their names start with `x-`, and other
 runtimes ignore those. `x-willow` holds what Willow,
-[beamtalk-factory](https://github.com/jamesc/beamtalk-factory), adds. Its old name `x-beamtalk` still works and
+[beamtalk-willow](https://github.com/jamesc/beamtalk-willow), adds. Its old name `x-beamtalk` still works and
 means the same, but both at one place are an error. `ofs` checks it like any
 other field: an unknown key in it is an `#unknown_field` error, and so is the field itself at a
 place that has nothing to say there. It is for the stages of a blueprint and their gates, for
@@ -257,10 +257,10 @@ stages:
 
 `Stage exitChecks` has them as `ExitCheck` values, in the order of the file. They are commands
 that have to pass before the stage's gates and edges come. Without `in` it is for the runtime to say
-where one runs; beamtalk-factory refuses that if a task has several repositories, which also depends
+where one runs; beamtalk-willow refuses that if a task has several repositories, which also depends
 on the workers' `requiredRepos`. No shell runs them, so `run` is plain
 words with one space between them. Whether a command may run is not for `ofs` to say, nor for
-the definition: beamtalk-factory asks the operator's permissions. **A runtime that doesn't know
+the definition: beamtalk-willow asks the operator's permissions. **A runtime that doesn't know
 the field leaves the stage without the check.**
 
 The last entry of `exitChecks` can wait for the pull request of the task instead:
