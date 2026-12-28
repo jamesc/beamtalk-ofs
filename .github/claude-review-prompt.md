@@ -3,7 +3,7 @@ written in the Open Factory Spec (YAML files, and Markdown files with YAML front
 
 BeamTalk is a Smalltalk-inspired language that compiles to the BEAM (Erlang VM). This is a
 standalone package repo: library sources live in `src/*.bt`, the Erlang FFI helpers in `native/*.erl`, BUnit
-tests in `test/*_test.bt`, and the package manifest is `beamtalk.toml`. The design is `SPEC.md` in `jamesc/beamtalk-factory`. The BeamTalk compiler, runtime and stdlib live in the
+tests in `test/*_test.bt`, and the package manifest is `beamtalk.toml`. The design is `SPEC.md` in `jamesc/beamtalk-willow`. The BeamTalk compiler, runtime and stdlib live in the
 upstream `jamesc/beamtalk` repo and are NOT checked out here.
 
 Your job is to FIND BUGS, not to tick off a checklist. Lead with an adversarial
