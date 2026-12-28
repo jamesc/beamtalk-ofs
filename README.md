@@ -556,6 +556,11 @@ feature rejected for now, and broken trees.
 just build
 ```
 
+The classes in `src` are in folders: `loading`, `spec` (what the files say), `checks`, `skills` (with imports),
+`willow` (what `x-willow` adds) and `resolved` (the parts of a `Factory`). A folder is part of the name of a compiled
+module, as in `bt@ofs@spec@worker_spec`, but not of the class. So when a class moves to another folder, a program that
+uses `ofs` has to be built anew. Its source stays as it is.
+
 ## Testing
 
 ```bash
