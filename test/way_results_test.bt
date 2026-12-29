@@ -1,0 +1,391 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The newer form of a stage's `x-willow`: results on the ways, and what goes with them.
+TestCase subclass: WayResultsTest
+
+  textOf: name => (File readAll: "test/fixtures/x-willow/{name}.yaml") unwrap
+
+  /// The factory in this text, with every worker that the fixtures name.
+  resolve: text =>
+    workers := #(
+      "triager", "planner", "coder", "reviewer", "publisher", "clerk", "watcher", "writer",
+      "proofreader", "gitlab-coder"
+    )
+    files := workers
+      inject: #{"factory.yaml" => text, "workers/foreman/worker.md" => "workerRole: foreman"}
+      into: [:acc :w | acc at: "workers/{w}/worker.md" put: "\{}"]
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parseOrdered: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name, #markdown => markdown} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: (markdown ifTrue: ["Do it."])
+        ]
+      }
+      )
+
+  read: name => (self resolve: (self textOf: name)) unwrap
+
+  errorsIn: text =>
+    (self resolve: text) match: [
+      Result ok: _ -> #();
+      Result error: errors -> errors
+    ]
+
+  /// The errors in `pair-newer.yaml` after `from` was replaced by `to`, which is in there once.
+  change: from to: to =>
+    text := self textOf: "pair-newer"
+    self assert: (text split: from) size equals: 2
+    self errorsIn: (text replaceAll: from with: to)
+
+  short: errors =>
+    errors collect: [:e |
+      "{(e field replaceAll: "blueprint.stages." with: "") replaceAll: "x-willow" with: "X"}:{e rule asString}"
+    ]
+
+  /// The only error after that change is at `place`, and its message has `hint`.
+  change: from to: to gives: place saying: hint =>
+    errors := self change: from to: to
+    self assert: (self short: errors) equals: #(place)
+    self assert: (errors first message includesSubstring: hint)
+
+  testBothFormsGiveTheSameValues =>
+    older := (self read: "pair-older") blueprint allStages
+    newer := (self read: "pair-newer") blueprint allStages
+    self assert: older size equals: 5
+    // What only the newer form says, beside `whenMerged` as today.
+    plain := newer collect: [:s | s withAsSoonAs: #{}]
+    (1 to: 5) do: [:i | self assert: (plain at: i) equals: (older at: i)]
+    self
+      assert: (newer collect: [:s | s asSoonAs])
+      equals: #(#{}, #{"merged" => "end"}, #{}, #{}, #{"merged" => "end"})
+
+  testTheDefinitionsOfTheDesignAreRead =>
+    work := (self read: "smallest") stage: "work"
+    self assert: work exitChecks equals: #(ExitCheck run: "just test" in: nil timeoutMs: nil)
+    self assert: work result equals: nil
+    older := self read: "beamtalk-older"
+    self
+      assert: ((older stage: "verify") result verdicts collect: [:v | v returnsFindings])
+      equals: #(false, true)
+
+  /// Names are free, a way can open after several gates, and a way can change the issue.
+  testWhatOnlyTheNewerFormHas =>
+    text := (self textOf: "pair-newer")
+      replaceAll: "\{result: dropped, onlyAfter: same}"
+      with: "\{result: dropped, onlyAfter: [same, size], updateIssue: close-as-duplicate}"
+      |> replaceAll: "              x-willow: \{buttons: [""Yes, it is.""]}"
+         with: "            size: \{when: It is large., prompt: Split it?, outputs: How.}"
+      |> replaceAll: "result: mend" with: "result: needs-changes"
+      |> replaceAll: "checkAs: task" with: "checkAs: text"
+      |> replaceAll: "\{waitFor: [pipeline, review, no-conflict], otherwise: code, timeout: 72h}"
+         with: "waitFor: pipeline"
+    f := (self resolve: text) unwrap
+    look := (f stage: "look") result
+    self
+      assert: look gives
+      equals: "text"
+    self
+      assert: (look verdicts collect: [:v | #[v name, v gate, v after, v onlyAfter, v updateIssue]])
+      equals: #(
+        #["clear", nil, nil, #(), nil],
+        #["dropped", nil, "same", #("same", "size"), "close-as-duplicate"],
+        #["same", "same", nil, #(), nil],
+        #["size", "size", nil, #(), nil]
+      )
+    verify := (f stage: "verify") result verdicts
+    self
+      assert: (verify collect: [:v | #[v name, v returnsFindings, v pullRequestCheck waitFor]])
+      equals: #(#["clean", false, #("pipeline")], #["needs-changes", true, #("pipeline")])
+
+  /// The older form has no word for a merge at a check that no result has.
+  testAMergeWhileAStageWithoutAResultWaits =>
+    text := (self textOf: "pair-newer")
+      replaceAll: "          - just ci\n      to:"
+      with: "          - \{waitFor: [review, pipeline], otherwise: code}\n      to:"
+    ship := (self resolve: text) unwrap stage: "ship"
+    self assert: ship pullRequestCheck whenMerged equals: "end"
+    self assert: ship pullRequestCheck otherwise equals: "code"
+    self assert: ship pullRequestCheck waitFor equals: #("pipeline", "review")
+
+  /// What comes from a person's answer has nothing left to check.
+  testTheChecksHoldForWhatTheAgentSaysOnly =>
+    text := (self textOf: "pair-newer")
+      replaceAll: "            checkAs: task"
+      with: "            checkAs: task\n            exitChecks: [just x]"
+    look := ((self resolve: text) unwrap stage: "look") result
+    self assert: (look verdicts collect: [:v | v checks size]) equals: #(1, 0, 0)
+
+  testAStageCannotMixTheForms =>
+    self
+      change: "\{buttons: [It is dropped.]}"
+      to: "\{answers: [It is dropped.]}"
+      gives: "ship.gates.merge.X.answers:exclusive"
+      saying: "Write `buttons`"
+    self
+      change: "\{buttons: [It is dropped.]}"
+      to: "\{whenMerged: end}"
+      gives: "ship.gates.merge.X.whenMerged:exclusive"
+      saying: "Write `asSoonAs: merged` on a way"
+    self
+      change: "\{waitFor: [pipeline, review, no-conflict], otherwise: code, timeout: 72h}"
+      to: "pullRequest: green"
+      gives: "verify.X.exitChecks[0].pullRequest:exclusive"
+      saying: "Write `waitFor: [pipeline, review, no-conflict]`"
+    self
+      change: "        foremanAlsoChecks: Are there tests?"
+      to: "        issue: \{plan: verify}"
+      gives: "code.X.issue:exclusive"
+      saying: "Write `updateIssue` on a way"
+    self
+      change: "        foremanAlsoChecks: Are there tests?"
+      to: "        result: \{verdicts: \{done: stage:verify}}"
+      gives: "code.X.result:exclusive"
+      saying: "Write `result` on each way in `to`"
+
+  /// Each stage has a form of its own.
+  testStagesOfOneFactoryCanDiffer =>
+    self
+      assert: (self
+        change: "          x-willow:\n            checkAs: task"
+        to: "          x-willow: \{checkAs: task}"
+      )
+      equals: #()
+    newer := self textOf: "pair-newer"
+    older := self textOf: "pair-older"
+    from := "    ship:\n"
+    mixed := (newer split: from) first ++ from ++ (older split: from) last
+    self assert: (self errorsIn: mixed) equals: #()
+    // Also a stage and the one around it.
+    outer := "to:\n        - \{stage: code, when: Go on."
+    newerInside := (newer split: outer) first ++ outer ++ (older split: outer) last
+    self assert: (self errorsIn: newerInside) equals: #()
+    olderInside := (older split: outer) first ++ outer ++ (newer split: outer) last
+    self assert: (self errorsIn: olderInside) equals: #()
+
+  testUnknownKeysSayWhatToWrite =>
+    way := "\{result: dropped, onlyAfter: same}"
+    self
+      change: way
+      to: "\{result: dropped, after: same}"
+      gives: "triage.stages.look.to[1].X.after:unknown_field"
+      saying: "write `onlyAfter`"
+    self
+      change: way
+      to: "\{result: dropped, checkAs: task}"
+      gives: "triage.stages.look.to[1].X.checkAs:unknown_field"
+      saying: "it belongs to a stage"
+    self
+      change: way
+      to: "\{result: dropped, only: same}"
+      gives: "triage.stages.look.to[1].X.only:unknown_field"
+      saying: "possible here: asSoonAs, onlyAfter, result"
+    self
+      change: "checkAs: commits"
+      to: "gives: commits"
+      gives: "code.X.gives:unknown_field"
+      saying: "write `checkAs`"
+    self
+      change: "checkAs: commits"
+      to: "result: commits"
+      gives: "code.X.result:type"
+      saying: "stands on a way"
+    self
+      change: "  start: \{to: triage}"
+      to: "  start: \{to: [\{stage: triage, when: x, x-willow: \{result: a}}]}"
+      gives: "blueprint.start.to[0].X:unknown_field"
+      saying: "unknown field"
+
+  testWrongValuesSayWhatIsPossible =>
+    self
+      change: "checkAs: commits"
+      to: "checkAs: commit"
+      gives: "code.X.checkAs:enum"
+      saying: "task, plan, commits, findings, text"
+    self
+      change: "\{asSoonAs: merged}}\n    ship"
+      to: "\{asSoonAs: green}}\n    ship"
+      gives: "verify.to[2].X.asSoonAs:enum"
+      saying: "merged"
+    self
+      change: "result: done"
+      to: "result: Done"
+      gives: "code.to[0].X.result:format"
+      saying: "lower-case letters"
+    self
+      change: "result: done"
+      to: "result: stuck"
+      gives: "code.to[0].X.result:exclusive"
+      saying: "take another name"
+    self
+      change: "result: done"
+      to: "result: done, updateIssue: comment"
+      gives: "code.to[0].X.updateIssue:enum"
+      saying: "add-comment"
+    self
+      change: "onlyAfter: same"
+      to: "onlyAfter: []"
+      gives: "triage.stages.look.to[1].X.onlyAfter:range"
+      saying: "at least 1"
+    self
+      change: "onlyAfter: same"
+      to: "onlyAfter: 1"
+      gives: "triage.stages.look.to[1].X.onlyAfter:type"
+      saying: "the name of a gate"
+    self
+      change: "returnsFindings: true"
+      to: "returnsFindings: 1"
+      gives: "verify.to[1].X.returnsFindings:type"
+      saying: "true or false"
+
+  testAnEntryOfTheChecks =>
+    at := "code.X.exitChecks[1]"
+    entry := "          - just docs"
+    self
+      change: entry
+      to: "          - just docs && just x"
+      gives: "{at}:format"
+      saying: "plain words"
+    self
+      change: entry
+      to: "          - 7"
+      gives: "{at}:type"
+      saying: "`run` or `waitFor`"
+    self
+      change: entry
+      to: "          - \{run: just x, otherwise: verify}"
+      gives: "{at}.otherwise:exclusive"
+      saying: "only `waitFor` has it"
+    self
+      change: entry
+      to: "          - waitFor: [pipeline, green]"
+      gives: "{at}.waitFor[1]:enum"
+      saying: "pipeline, review, no-conflict"
+    self
+      change: entry
+      to: "          - \{waitFor: pipeline, run: just x}"
+      gives: "{at}.run:exclusive"
+      saying: "an entry for each"
+    self
+      change: entry
+      to: "          - \{waitFor: pipeline, whenMerged: end}"
+      gives: "{at}.whenMerged:exclusive"
+      saying: "asSoonAs: merged"
+    self
+      change: entry
+      to: "          - \{waitFor: pipeline, otherwise: triag}"
+      gives: "{at}.otherwise:unknown_reference"
+      saying: "add a way to it"
+    self
+      change: entry
+      to: "          - waitFor: pipeline\n          - just docs"
+      gives: "{at}:exclusive"
+      saying: "has to be the last"
+    self
+      change: "          - just build"
+      to: "          - waitFor: pipeline"
+      gives: "code.X.entryChecks[0]:exclusive"
+      saying: "an entry check is a command"
+
+  testTheWaysOfAStageFitTogether =>
+    look := "triage.stages.look"
+    self
+      change: "onlyAfter: same"
+      to: "onlyAfter: [same, other]"
+      gives: "{look}.to[1].X.onlyAfter[1]:unknown_reference"
+      saying: "it has `same`"
+    self
+      change: "\{result: done}"
+      to: "\{result: done, onlyAfter: x}"
+      gives: "code.to[0].X.onlyAfter:unknown_reference"
+      saying: "it has none"
+    self
+      change: "result: mend"
+      to: "result: clean"
+      gives: "verify.to[1].X.result:duplicate"
+      saying: "this name already"
+    unnamed := self change: "\{result: done}" to: "\{updateIssue: add-comment}"
+    self
+      assert: (self short: unnamed)
+      equals: #(
+        "code.X.checkAs:required", "code.X.foremanAlsoChecks:required",
+        "code.to[0].X.updateIssue:exclusive"
+      )
+    self
+      change: "\{result: done}"
+      to: "\{result: done, asSoonAs: merged}"
+      gives: "code.to[0].X.result:exclusive"
+      saying: "a way of its own"
+    self
+      change: "\{result: done}"
+      to: "\{result: done, updateIssue: close-as-duplicate}"
+      gives: "code.to[0].X.updateIssue:required"
+      saying: "onlyAfter: <gate>"
+    self
+      change: ", x-willow: \{asSoonAs: merged}}\n    ship"
+      to: "}\n    ship"
+      gives: "verify.to[2]:unreachable"
+      saying: "asSoonAs: merged"
+    self
+      change: "\{result: done}"
+      to: "\{result: done, returnsFindings: true}"
+      gives: "code.to[0].X.returnsFindings:exclusive"
+      saying: "checkAs: findings"
+    self
+      change: ", returnsFindings: true"
+      to: ""
+      gives: "verify.X.checkAs:required"
+      saying: "returnsFindings: true"
+    self
+      change: "        checkAs: commits\n"
+      to: ""
+      gives: "code.X.exitChecks:exclusive"
+      saying: "needs `checkAs`"
+
+  /// The names of the questions are among what an agent can say.
+  testAQuestionHasANameOfItsOwn =>
+    self
+      assert: (self short: (self change: "            same:" to: "            clear:"))
+      equals: #(
+        "triage.stages.look.to[1].X.onlyAfter:unknown_reference",
+        "triage.stages.look.gates.clear:duplicate"
+      )
+    self
+      assert: (self short: (self change: "            same:" to: "            Is it:"))
+      equals: #(
+        "triage.stages.look.to[1].X.onlyAfter:unknown_reference",
+        "triage.stages.look.gates[""Is it""]:format"
+      )
+
+  testAStageWithStagesTakesOverTheirResults =>
+    outer := "when: Stop., x-willow: \{result: dropped}"
+    self
+      change: outer
+      to: "when: Stop., x-willow: \{asSoonAs: merged}"
+      gives: "triage.to:required"
+      saying: "needs `result: dropped`"
+    self
+      assert: (self short: (self change: outer to: "when: Stop., x-willow: \{result: closed}"))
+      equals: #("triage.to[1].X.result:unknown_reference", "triage.to:required")
+    more := [:keys |
+      self
+        change: "    triage:\n      worker: triager"
+        to: "    triage:\n      x-willow: \{{keys}}\n      worker: triager"
+    ]
+    self
+      assert: (self short: (more value: "checkAs: task, exitChecks: [just x]"))
+      equals: #("triage.X.checkAs:exclusive", "triage.X.exitChecks:exclusive")
+
+  /// A way that only a failed check leads to needs no name.
+  testAWayForAFailedCheck =>
+    text := (self textOf: "pair-newer")
+      replaceAll: "when: It is merged., x-willow: \{asSoonAs: merged}}\n    ship"
+      with: "when: It is merged., x-willow: \{asSoonAs: merged}}\n        - \{stage: triage, when: CI is red.}\n    ship"
+    self assert: (self short: (self errorsIn: text)) equals: #("verify.to[3]:unreachable")
+    waits := "otherwise: code, timeout: 72h"
+    self
+      assert: (self errorsIn: (text replaceAll: waits with: "otherwise: triage, timeout: 72h"))
+      equals: #()

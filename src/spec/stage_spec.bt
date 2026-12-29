@@ -6,7 +6,8 @@
 /// A leaf has `prompt` (its text) or `promptFile` (a path from the factory
 /// root); a nested scope has `scope`. Exactly one of the three is set. `gates`
 /// is in the order of the file, which is the order they run in. `entryChecks`, `exitChecks`,
-/// `pullRequestCheck`, `issueWrite` and `result` are from `x-willow`, see `BeamtalkExtension`.
+/// `pullRequestCheck`, `issueWrite`, `result` and `asSoonAs` are from `x-willow`, see
+/// `BeamtalkExtension`.
 Value subclass: StageSpec
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -24,6 +25,7 @@ Value subclass: StageSpec
   field: pullRequestCheck :: PullRequestCheck | Nil = nil
   field: issueWrite :: IssueWrite | Nil = nil
   field: result :: StageResult | Nil = nil
+  field: asSoonAs :: Dictionary(String, String) = #{}
 
   class fields -> List(String) =>
     #(
@@ -45,7 +47,7 @@ Value subclass: StageSpec
         n at: "outputs" check: [:v | v text],
         n at: "prompt" check: [:v | self checkPrompt: v],
         n at: "gates" check: [:v | GateSpec checkMap: v],
-        n at: "to" check: [:v | EdgeSpec checkEdges: v],
+        n at: "to" check: [:v | EdgeSpec checkWays: v],
         ScopeSpec checkGraph: n,
         BeamtalkExtension checkIn: n at: #stage
       ) flatten
@@ -95,17 +97,21 @@ Value subclass: StageSpec
       #prompt => prompt isText ifTrue: [prompt value] ifFalse: [nil],
       #promptFile => (SpecNode isMapping: prompt value) ifTrue: [prompt get: "file"] ifFalse: [nil],
       #scope => (n has: "stages") ifTrue: [ScopeSpec from: n] ifFalse: [nil],
-      #gates => (n build: "gates" with: [:g | self gatesFrom: g]) ifNil: [#()],
+      #gates => (n build: "gates" with: [:g | self gatesFrom: g of: n]) ifNil: [#()],
       #to => EdgeSpec listFrom: (n child: "to"),
       #entryChecks => BeamtalkExtension entryChecksIn: n,
       #exitChecks => BeamtalkExtension exitChecksIn: n,
       #pullRequestCheck => BeamtalkExtension pullRequestCheckIn: n,
       #issueWrite => BeamtalkExtension issueWriteIn: n,
-      #result => BeamtalkExtension resultIn: n
+      #result => BeamtalkExtension resultIn: n,
+      #asSoonAs => WayResults asSoonAsIn: n
     }
 
-  class gatesFrom: n :: SpecNode -> List(GateSpec) =>
+  /// A way of the stage that a merge opens is also open while one of its gates is.
+  class gatesFrom: n :: SpecNode of: stage :: SpecNode -> List(GateSpec) =>
+    merged := (WayResults asSoonAsIn: stage) at: "merged" ifAbsent: [nil]
     n entriesInFileOrder collect: [:entry |
       #[name, gate] := entry
-      GateSpec named: name from: gate
+      made := GateSpec named: name from: gate
+      merged isNil ifTrue: [made] ifFalse: [made withWhenMerged: merged]
     ]

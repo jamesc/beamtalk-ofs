@@ -188,5 +188,6 @@ Object subclass: FactoryResolver
       #exitChecks => s exitChecks,
       #pullRequestCheck => s pullRequestCheck,
       #issueWrite => s issueWrite,
-      #result => s result
+      #result => s result,
+      #asSoonAs => s asSoonAs
     }

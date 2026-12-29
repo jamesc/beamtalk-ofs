@@ -9,6 +9,12 @@
 /// `after` is a gate: only a person's answer there can lead to this verdict.
 /// `checks` have to pass before it counts, then `pullRequestCheck`, if there is one.
 ///
+/// `onlyAfter` are all the gates of which an answer at any opens it, as a way can name several.
+/// `after` is the first of them. `returnsFindings` marks the verdict that hands back mistakes to
+/// fix. `updateIssue` is what the runtime changes on the task's issue when the verdict is taken:
+/// `status-and-labels`, `close-as-duplicate`, `add-comment` or nil.
+///
+/// What follows is for the older form; for the other see `WayResults`.
 /// In the file it is a mapping, or only where it leads: `stage:build`, `gate:decide` or `end`.
 Value subclass: StageVerdict
   field: name :: String = ""
@@ -18,6 +24,9 @@ Value subclass: StageVerdict
   field: after :: String | Nil = nil
   field: checks :: List(ExitCheck) = #()
   field: pullRequestCheck :: PullRequestCheck | Nil = nil
+  field: onlyAfter :: List(String) = #()
+  field: returnsFindings :: Boolean = false
+  field: updateIssue :: String | Nil = nil
 
   class check: node :: SpecNode -> List(ValidationError) =>
     node isText ifTrue: [^self checkTarget: node]
@@ -28,9 +37,7 @@ Value subclass: StageVerdict
         n at: "to" check: [:v | self checkTarget: v],
         n at: "when" check: [:v | v nonBlank],
         n at: "after" check: [:v | v nonBlank],
-        n
-          at: "checks"
-          check: [:v | BeamtalkExtension checkExitChecks: v fields: PullRequestCheck verdictFields]
+        n at: "checks" check: [:v | BeamtalkExtension checkVerdictChecks: v]
       ) flatten
     ]
 
@@ -59,13 +66,17 @@ Value subclass: StageVerdict
     target := (self targetIn: n) value
     checks := self checkNodesIn: n
     own := n isText ifTrue: [nil] ifFalse: [n get: "when"]
+    after := n isText ifTrue: [nil] ifFalse: [n get: "after"]
     pulls := checks select: [:i | PullRequestCheck isIn: i]
     StageVerdict new: #{
       #name => name,
       #stage => self stageOf: target,
       #gate => self gateOf: target,
       #when => own ifNil: [self whenOf: target in: owner],
-      #after => n isText ifTrue: [nil] ifFalse: [n get: "after"],
+      #after => after,
+      #onlyAfter => after isNil ifTrue: [#()] ifFalse: [#(after)],
+      #returnsFindings => name =:= "mend"
+        and: [((BeamtalkExtension resultNodeIn: owner) get: "gives") =:= "findings"],
       #checks => (checks reject: [:i | PullRequestCheck isIn: i]) collect: [:i | ExitCheck from: i],
       #pullRequestCheck => pulls isEmpty ifTrue: [nil] ifFalse: [PullRequestCheck from: pulls first]
     }

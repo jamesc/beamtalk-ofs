@@ -1,0 +1,94 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// WayResults — what `x-willow` says on the ways in a stage's `to`, and the values that a
+/// `Stage` gets from it.
+///
+/// Each way can have a `result`, the word with which a stage's agent chooses it, or `asSoonAs`,
+/// what the runtime has to see to take it by itself. A stage has a `StageResult` from this if at
+/// least one of its ways has a `result`. Its gates with `when` are then among the verdicts,
+/// after the ways, as asking there is also a way to end the work.
+///
+/// This is the newer of two forms. `StageForm` tells them apart.
+internal Object subclass: WayResults
+
+  /// What the task's issue can get, for `updateIssue`.
+  class issueUpdates -> List(String) =>
+    #("status-and-labels", "close-as-duplicate", "add-comment")
+
+  /// What the runtime can see, for `asSoonAs`.
+  class signals -> List(String) => #("merged")
+
+  /// The ways of the stage in `stage`, or none if its `to` is only a name.
+  class waysOf: stage :: SpecNode -> List(SpecNode) =>
+    to := stage child: "to"
+    to isText ifTrue: [#()] ifFalse: [to items]
+
+  class resultsOf: stage :: SpecNode -> List(SpecNode) =>
+    (self waysOf: stage) select: [:w | (BeamtalkExtension child: "result" in: w) notNil]
+
+  class isIn: stage :: SpecNode -> Boolean => (self resultsOf: stage) isNotEmpty
+
+  /// One name or a list of them.
+  class checkNames: node :: SpecNode -> List(ValidationError) =>
+    (node value isKindOf: List)
+      ifTrue: [node uniqueList: [:i | i nonBlank] min: 1]
+      ifFalse: [
+        node nonBlank isEmpty
+          ifTrue: [#()]
+          ifFalse: [node fail: #type message: "must be the name of a gate, or a list of them"]
+      ]
+
+  /// The names in a node that `checkNames:` accepts, each as a node.
+  class nodesOf: node :: SpecNode | Nil -> List(SpecNode) =>
+    node isNil ifTrue: [^#()]
+    node isText ifTrue: [#(node)] ifFalse: [node items]
+
+  /// Where the ways with `asSoonAs` lead, by what has to be seen.
+  class asSoonAsIn: stage :: SpecNode -> Dictionary(String, String) =>
+    (self waysOf: stage)
+      inject: #{}
+      into: [:acc :w |
+        sign := BeamtalkExtension child: "asSoonAs" in: w
+        sign isNil ifTrue: [acc] ifFalse: [acc at: sign value put: (w get: "stage")]
+      ]
+
+  /// The gates of `stage` that are opened by a condition, as `#[name, node]`.
+  class questionsOf: stage :: SpecNode -> List(Array) =>
+    (stage has: "gates") ifFalse: [^#()]
+    (stage child: "gates") entriesInFileOrder select: [:e | e last has: "when"]
+
+  class from: stage :: SpecNode -> StageResult =>
+    ways := (self resultsOf: stage) collect: [:w | self verdictFrom: w of: stage]
+    asked := (self questionsOf: stage) collect: [:entry |
+      #[name, gate] := entry
+      StageVerdict new: #{#name => name, #gate => name, #when => gate get: "when"}
+    ]
+    StageResult
+      gives: (self valueOf: "checkAs" in: stage)
+      verdicts: ways ++ asked
+      ask: (self valueOf: "foremanAlsoChecks" in: stage)
+
+  /// The stage's `exitChecks` stand once in the file and hold for each result of its agent. One
+  /// with `onlyAfter` comes from a person's answer, so there is nothing left to check.
+  class verdictFrom: way :: SpecNode of: stage :: SpecNode -> StageVerdict =>
+    after := (self nodesOf: (BeamtalkExtension child: "onlyAfter" in: way)) collect: [:n | n value]
+    StageVerdict new: #{
+      #name => self valueOf: "result" in: way,
+      #stage => way get: "stage",
+      #when => way get: "when",
+      #after => after isEmpty ifTrue: [nil] ifFalse: [after first],
+      #onlyAfter => after,
+      #checks => after isEmpty ifTrue: [BeamtalkExtension commandsIn: stage] ifFalse: [#()],
+      #pullRequestCheck => after isEmpty
+        ifTrue: [BeamtalkExtension pullRequestWaitIn: stage]
+        ifFalse: [nil],
+      #returnsFindings => (self valueOf: "returnsFindings" in: way) =:= true,
+      #updateIssue => self valueOf: "updateIssue" in: way
+    }
+
+  class valueOf: key :: String in: n :: SpecNode -> Dynamic =>
+    (BeamtalkExtension child: key in: n) match: [
+      nil -> nil;
+      found -> found value
+    ]

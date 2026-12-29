@@ -240,8 +240,81 @@ runtimes ignore those. `x-willow` holds what Willow,
 [beamtalk-willow](https://github.com/jamesc/beamtalk-willow), adds. Its old name `x-beamtalk` still works and
 means the same, but both at one place are an error. `ofs` checks it like any
 other field: an unknown key in it is an `#unknown_field` error, and so is the field itself at a
-place that has nothing to say there. It is for the stages of a blueprint and their gates, for
-`factory.yaml` and for workers.
+place that has nothing to say there. It is for the stages of a blueprint, their gates and the ways in
+their `to`, for `factory.yaml` and for workers.
+
+**Two forms of a stage.** What a stage ends with stands [on its ways](#results-on-the-ways) or, in the older
+form, in a table `result: verdicts:`. Both work and give the same values. A stage that uses keys of both is an error;
+the stages of one factory can differ.
+
+| Older key | Newer key |
+|---|---|
+| `result: verdicts:` on the stage | `result` on each way in `to` |
+| `after` | `onlyAfter`, also with a list |
+| a verdict `gate:<name>` | nothing to write: each gate with `when` is one |
+| `gives`, `ask` | `checkAs`, `foremanAlsoChecks` on the stage |
+| `checks` of a verdict | `exitChecks` of the stage |
+| `pullRequest: green` | `waitFor: [pipeline, review, no-conflict]` |
+| `whenMerged` | `asSoonAs: merged` on the way |
+| `answers` | `buttons` |
+| `issue` of a stage of its own | `updateIssue` on the way |
+
+#### Results on the ways
+
+```yaml
+stages:
+  verify:
+    worker: reviewer
+    prompt: Look for mistakes.
+    gates:
+      unsure:
+        when: Nobody but the owner can say whether it is a mistake.
+        prompt: Is this meant so?
+        outputs: Yes, or what is wrong.
+        x-willow:
+          buttons: ["Yes, it is."]
+    x-willow:
+      checkAs: findings                       # task, plan, commits, findings or text
+      foremanAlsoChecks: Is each finding real?
+      entryChecks: [just build]               # a command; the same as `run: just build`
+      exitChecks:
+        - {run: just lint, timeout: 5m}
+        - waitFor: [pipeline, review, no-conflict]    # or one of them
+          otherwise: build                    # one of the stage's `to`; may be left out
+          timeout: 72h                        # at most 720h; may be left out
+    to:
+      - stage: ship
+        when: There is no mistake.
+        x-willow: {result: good}
+      - stage: build
+        when: There is a mistake.
+        x-willow: {result: needs-changes, returnsFindings: true}
+      - stage: end
+        when: The owner drops it.
+        x-willow: {result: dropped, onlyAfter: unsure}
+      - stage: end
+        when: The pull request is merged.
+        x-willow: {asSoonAs: merged}
+```
+
+- `result` is the name by which an agent chooses the way. If one way of a stage has it, each needs it, apart from those with
+  `asSoonAs` and one that only `otherwise` leads to. `Stage result` then is a `StageResult`. Its verdicts are the ways in the
+  order of the file, and after them the gates with `when`: asking there is also a way to end the work. Each name is there once,
+  and `stuck` is always possible, so no way can have it.
+- `onlyAfter` names a gate or several. The way is closed until a person has answered at one of them. `StageVerdict onlyAfter` has them all,
+  `after` the first.
+- `asSoonAs: merged` is for a way that the runtime takes by itself. `Stage asSoonAs` has it as `#{"merged" => "end"}`, and
+  `whenMerged` of the stage's gates and of its check of the pull request has it too.
+- `updateIssue` says what the runtime changes on the task's issue when the way is taken: `status-and-labels`,
+  `close-as-duplicate`, which needs `onlyAfter`, or `add-comment`. `StageVerdict updateIssue` has it.
+- `checkAs` says what the runtime looks at before a result counts. With `findings` one way has `returnsFindings: true`, for
+  mistakes that have to be fixed, and another one doesn't.
+- `exitChecks` hold for each result without `onlyAfter`, and stand in the `checks` and `pullRequestCheck` of its verdict. If no
+  way has a `result`, `Stage exitChecks` and `Stage pullRequestCheck` have them. `PullRequestCheck waitFor` has the conditions.
+- A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
+  `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
+
+#### The older form, and what both have
 
 **Exit checks** of a stage:
 
@@ -298,7 +371,7 @@ them. They are for code that no worker has changed yet, so that a fault of the m
 shows before anybody works; that they run only then is up to the runtime. **An `ofs` from before the field
 refuses it** as an unknown one, and another runtime leaves the stage without the check.
 
-**Answers** of a gate, where its author knows which there are:
+**Answers** of a gate (`buttons` in the newer form), where its author knows which there are:
 
 ```yaml
 gates:
@@ -353,7 +426,7 @@ other. **A runtime that doesn't know the field waits for that answer.**
 `Stage issueWrite` has it as an `IssueWrite`, or nil. It has either `proposal` or `plan`, and each names another
 stage of the blueprint that has a `prompt`. Whether that has run by then isn't checked here. The tracker, the form of a proposal, and what may be changed are up to the runtime.
 
-**The result of a stage.** Instead of `exitChecks`, a stage can say in which form it ends: with one verdict of a list, each with
+**The result of a stage, in the older form.** Instead of `exitChecks`, a stage can say in which form it ends: with one verdict of a list, each with
 where it leads and what has to pass before it counts:
 
 ```yaml

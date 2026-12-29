@@ -231,7 +231,7 @@ TestCase subclass: FactoryResolverTest
   testEveryFieldOfAStage =>
     f := self full
     s := f stage: "s"
-    self assertFilled: s unset: #(#scope, #result)
+    self assertFilled: s unset: #(#scope, #result, #asSoonAs)
     self assert: s name equals: "s"
     self assert: s displayName equals: "S"
     self assert: s description equals: "a stage"

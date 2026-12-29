@@ -1,0 +1,94 @@
+# As pair-newer.yaml, in the older form.
+schemaVersion: "0.2.0"
+name: pair
+repositories:
+  - {owner: acme, name: shop}
+workerDefaults:
+  harness: {type: claude-code, model: sonnet}
+blueprint:
+  worker: foreman
+  start: {to: triage}
+  stages:
+    triage:
+      worker: triager
+      start: {to: look}
+      stages:
+        look:
+          worker: triager
+          prompt: Look.
+          gates:
+            same:
+              when: It may be a duplicate.
+              prompt: Is it?
+              outputs: Yes or no.
+              x-willow: {answers: ["Yes, it is."]}
+          to:
+            - {stage: end, when: It can be planned.}
+            - {stage: end, when: The owner drops it.}
+          x-willow:
+            result:
+              gives: task
+              verdicts:
+                clear: {to: end, when: It can be planned.}
+                dropped: {to: end, after: same, when: The owner drops it.}
+                same: gate:same
+      to:
+        - {stage: code, when: Go on.}
+        - {stage: end, when: Stop.}
+      x-willow:
+        result:
+          verdicts: {clear: stage:code, dropped: end}
+    code:
+      worker: coder
+      prompt: Write it.
+      x-willow:
+        entryChecks:
+          - run: just build
+          - {run: just lint, in: shop, timeout: 5m}
+        result:
+          gives: commits
+          ask: Are there tests?
+          verdicts:
+            done:
+              to: stage:verify
+              when: It is committed.
+              checks:
+                - {run: just ci, in: shop, timeout: 60m}
+                - run: just docs
+      to:
+        - {stage: verify, when: It is committed.}
+    verify:
+      worker: reviewer
+      prompt: Look for mistakes.
+      x-willow:
+        result:
+          gives: findings
+          verdicts:
+            clean:
+              to: stage:ship
+              when: There is none.
+              checks:
+                - {pullRequest: green, otherwise: code, whenMerged: end, timeout: 72h}
+            mend:
+              to: stage:code
+              when: There is one.
+              checks:
+                - {pullRequest: green, otherwise: code, whenMerged: end, timeout: 72h}
+      to:
+        - {stage: ship, when: There is none.}
+        - {stage: code, when: There is one.}
+        - {stage: end, when: It is merged.}
+    ship:
+      worker: foreman
+      prompt: Say what it changes.
+      gates:
+        merge:
+          prompt: Merge it, or say what has to change.
+          outputs: What has to change.
+          x-willow: {whenMerged: end, answers: [It is dropped.]}
+      x-willow:
+        exitChecks:
+          - run: just ci
+      to:
+        - {stage: code, when: Something has to change.}
+        - {stage: end, when: It is merged or dropped.}

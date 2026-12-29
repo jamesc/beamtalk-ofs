@@ -1,0 +1,71 @@
+# As pair-older.yaml, in the newer form.
+schemaVersion: "0.2.0"
+name: pair
+repositories:
+  - {owner: acme, name: shop}
+workerDefaults:
+  harness: {type: claude-code, model: sonnet}
+blueprint:
+  worker: foreman
+  start: {to: triage}
+  stages:
+    triage:
+      worker: triager
+      start: {to: look}
+      stages:
+        look:
+          worker: triager
+          prompt: Look.
+          gates:
+            same:
+              when: It may be a duplicate.
+              prompt: Is it?
+              outputs: Yes or no.
+              x-willow: {buttons: ["Yes, it is."]}
+          to:
+            - {stage: end, when: It can be planned., x-willow: {result: clear}}
+            - {stage: end, when: The owner drops it., x-willow: {result: dropped, onlyAfter: same}}
+          x-willow:
+            checkAs: task
+      to:
+        - {stage: code, when: Go on., x-willow: {result: clear}}
+        - {stage: end, when: Stop., x-willow: {result: dropped}}
+    code:
+      worker: coder
+      prompt: Write it.
+      x-willow:
+        checkAs: commits
+        foremanAlsoChecks: Are there tests?
+        entryChecks:
+          - just build
+          - {run: just lint, in: shop, timeout: 5m}
+        exitChecks:
+          - {run: just ci, in: shop, timeout: 60m}
+          - just docs
+      to:
+        - {stage: verify, when: It is committed., x-willow: {result: done}}
+    verify:
+      worker: reviewer
+      prompt: Look for mistakes.
+      x-willow:
+        checkAs: findings
+        exitChecks:
+          - {waitFor: [pipeline, review, no-conflict], otherwise: code, timeout: 72h}
+      to:
+        - {stage: ship, when: There is none., x-willow: {result: clean}}
+        - {stage: code, when: There is one., x-willow: {result: mend, returnsFindings: true}}
+        - {stage: end, when: It is merged., x-willow: {asSoonAs: merged}}
+    ship:
+      worker: foreman
+      prompt: Say what it changes.
+      gates:
+        merge:
+          prompt: Merge it, or say what has to change.
+          outputs: What has to change.
+          x-willow: {buttons: [It is dropped.]}
+      x-willow:
+        exitChecks:
+          - just ci
+      to:
+        - {stage: code, when: Something has to change.}
+        - {stage: end, when: It is merged or dropped., x-willow: {asSoonAs: merged}}
