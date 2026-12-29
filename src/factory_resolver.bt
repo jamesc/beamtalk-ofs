@@ -179,7 +179,7 @@ Object subclass: FactoryResolver
       #outputs => s outputs,
       #prompt => s promptFile match: [
         nil -> s prompt;
-        file -> ctx prompts at: file
+        file -> self promptText: file in: ctx
       ],
       #scope => s scope ifNotNil: [:inner | self scope: inner in: ctx],
       #gates => s gates,
@@ -193,3 +193,12 @@ Object subclass: FactoryResolver
       #mainPipelineCheck => s mainPipelineCheck,
       #approvals => s approvals
     }
+
+  /// The text of the prompt file `file`. `CheckContext prompts` has the reason
+  /// instead of the text for a file that could not be read, but
+  /// `BlueprintCheck` reports that, and only a tree without errors is resolved.
+  class internal promptText: file :: String in: ctx :: CheckContext -> String =>
+    (ctx prompts at: file) match: [
+      text :: String -> text;
+      why -> self error: "prompt file {file} has no text: {why}"
+    ]

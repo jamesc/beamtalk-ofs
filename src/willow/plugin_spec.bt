@@ -73,9 +73,9 @@ Value subclass: PluginSpec
     PluginSpec new: #{
       #name => name,
       #codeForge => source at: "codeForge",
-      #owner => source at: "owner",
-      #repo => source at: "repo",
-      #commit => source at: "ref",
+      #owner => (source at: "owner") ifNil: [""],
+      #repo => (source at: "repo") ifNil: [""],
+      #commit => (source at: "ref") ifNil: [""],
       #directory => (n isText
         ifTrue: [""]
         ifFalse: [ImportSpec plainDirectory: (n get: "path" ifAbsent: "")]
