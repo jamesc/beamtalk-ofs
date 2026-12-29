@@ -7,7 +7,7 @@
 ///
 /// Files that already failed on their own are left out, and nothing is said
 /// that a failed file may explain. See `CheckContext`.
-Object subclass: CrossFileCheck
+internal Object subclass: CrossFileCheck
 
   /// Every broken rule across the files of a tree.
   class check: ctx :: CheckContext -> List(ValidationError) =>

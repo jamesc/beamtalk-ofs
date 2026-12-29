@@ -33,7 +33,7 @@ Object subclass: FactoryResolver
     errors isEmpty ifTrue: [Result ok: (self build: ctx)] ifFalse: [Result error: errors]
 
   // Everything below needs a tree without errors.
-  class build: ctx :: CheckContext -> Factory =>
+  class internal build: ctx :: CheckContext -> Factory =>
     d := ctx definition
     f := d factory
     Factory new: #{
@@ -58,7 +58,7 @@ Object subclass: FactoryResolver
       #tokens => f tokens
     }
 
-  class worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>
+  class internal worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>
     Worker new: #{
       #path => w path,
       #name => w name,
@@ -77,7 +77,7 @@ Object subclass: FactoryResolver
 
   /// The skills a worker sees: its own, those of the factory whose name it does
   /// not use itself, and the imported ones whose name neither uses.
-  class skillsOf: worker :: String in: ctx :: CheckContext -> List(Skill) =>
+  class internal skillsOf: worker :: String in: ctx :: CheckContext -> List(Skill) =>
     all := ctx definition skills
     own := all select: [:s | s worker =:= worker]
     local := all select: [:s | s worker isNil and: [s isImported not]]
@@ -102,7 +102,7 @@ Object subclass: FactoryResolver
 
   /// The workers that may spawn `w`: those of the scopes that hand it a stage,
   /// or without a blueprint its `spawnableBy`, by default the foreman.
-  class spawners: w :: WorkerSpec in: ctx :: CheckContext -> List(String) =>
+  class internal spawners: w :: WorkerSpec in: ctx :: CheckContext -> List(String) =>
     foreman := ctx foremen first name
     ctx factory blueprint match: [
       nil -> w spawnableBy ifNil: [w name =:= foreman ifTrue: [#()] ifFalse: [#(foreman)]];
@@ -121,7 +121,7 @@ Object subclass: FactoryResolver
       ]
       )
 
-  class automation: a :: AutomationSpec in: ctx :: CheckContext -> Automation =>
+  class internal automation: a :: AutomationSpec in: ctx :: CheckContext -> Automation =>
     w :: WorkerSpec := ctx targetOf: a
     Automation new: #{
       #path => a path,
@@ -136,7 +136,7 @@ Object subclass: FactoryResolver
       #prompt => a prompt
     }
 
-  class scorer: s :: ScorerSpec in: ctx :: CheckContext -> Scorer =>
+  class internal scorer: s :: ScorerSpec in: ctx :: CheckContext -> Scorer =>
     Scorer new: #{
       #path => s path,
       #slug => s slug,
@@ -153,7 +153,7 @@ Object subclass: FactoryResolver
 
   /// References with the code forge of the repository they mean, each once. The
   /// forge is unknown when neither `factory.yaml` nor any of `refs` gives it.
-  class repositories: refs :: List(RepositorySpec)
+  class internal repositories: refs :: List(RepositorySpec)
       in: ctx :: CheckContext -> List(RepositorySpec) =>
     (refs collect: [:ref |
       same := refs select: [:r | r owner =:= ref owner and: [r name =:= ref name]]
@@ -162,13 +162,13 @@ Object subclass: FactoryResolver
     ]
     ) withoutDuplicatesBy: [:r | r]
 
-  class scope: s :: ScopeSpec in: ctx :: CheckContext -> Scope =>
+  class internal scope: s :: ScopeSpec in: ctx :: CheckContext -> Scope =>
     Scope
       worker: s worker
       start: s start
       stages: (s stages collect: [:stage | self stage: stage of: s in: ctx])
 
-  class stage: s :: StageSpec of: scope :: ScopeSpec in: ctx :: CheckContext -> Stage =>
+  class internal stage: s :: StageSpec of: scope :: ScopeSpec in: ctx :: CheckContext -> Stage =>
     Stage new: #{
       #name => s name,
       #displayName => s displayName,
