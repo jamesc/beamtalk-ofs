@@ -109,7 +109,7 @@ Object subclass: FactoryResolver
       b -> (self dispatchers: w name in: b) unique sort
     ]
 
-  class dispatchers: name :: String in: scope :: ScopeSpec -> List(String) =>
+  class internal dispatchers: name :: String in: scope :: ScopeSpec -> List(String) =>
     own := (scope worker =/= name and: [scope stages anySatisfy: [:s | s worker =:= name]])
       ifTrue: [#(scope worker)]
       ifFalse: [#()]
