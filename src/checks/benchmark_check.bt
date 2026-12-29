@@ -3,7 +3,7 @@
 
 /// BenchmarkCheck — the rules for `benchmarks/` that the JSON Schemas cannot
 /// express (§5.8 of the spec).
-Object subclass: BenchmarkCheck
+internal Object subclass: BenchmarkCheck
 
   class check: ctx :: CheckContext -> List(ValidationError) =>
     suites := ctx definition suites

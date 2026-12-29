@@ -7,7 +7,7 @@
 /// It works on the nodes of a valid `factory.yaml`, so that each error has its
 /// field path. A scope is a mapping with `worker`, `start` and `stages`: the
 /// blueprint itself or a nested stage.
-Object subclass: BlueprintCheck
+internal Object subclass: BlueprintCheck
 
   class check: ctx :: CheckContext -> List(ValidationError) =>
     (ctx hasFactory and: [ctx factory blueprint notNil]) ifFalse: [^#()]

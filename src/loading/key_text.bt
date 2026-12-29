@@ -6,7 +6,7 @@
 /// A slip in the YAML can turn a value, perhaps a secret, into part of a key
 /// (`TOKEN=abc` written where `TOKEN: abc` was meant), so only the start of
 /// such a key is printed. A cut key ends in `...`.
-Object subclass: KeyText
+internal Object subclass: KeyText
 
   /// `key` up to its first `=` or `:`, and no longer than 80 characters.
   class shown: key :: String -> String =>

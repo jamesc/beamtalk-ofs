@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// ErrorCap — stops one file from filling the error list.
-Object subclass: ErrorCap
+internal Object subclass: ErrorCap
 
   /// How many errors of one file are kept.
   class limit -> Integer => 200

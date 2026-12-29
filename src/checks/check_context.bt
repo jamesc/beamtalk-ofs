@@ -7,7 +7,7 @@
 /// in `tree errors`, and those that broke a field rule are in `invalid`.
 /// `definition` holds the typed values of the others. A check here never blames
 /// a file for something that a failed file may explain.
-Value subclass: CheckContext
+internal Value subclass: CheckContext
   field: tree :: FactoryTree = FactoryTree new
   field: definition :: FactoryDefinition = FactoryDefinition new
   field: invalid :: List(String) = #()

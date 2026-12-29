@@ -7,7 +7,7 @@
 /// the spec also allows, other kinds of components, `bundles`, and a tag, a branch
 /// or no ref at all, is one `#unsupported` error each. What is in the repository
 /// is not looked at here: see `SkillImports`.
-Object subclass: ImportCheck
+internal Object subclass: ImportCheck
 
   /// The kinds of components that a repository can share, besides skills.
   class otherKinds -> List(String) =>

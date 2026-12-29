@@ -5,7 +5,7 @@
 ///
 /// Each verdict leads to a way or a gate that is there, and each way and gate has something
 /// that leads to it: one that nothing can reach is a slip.
-Object subclass: ResultCheck
+internal Object subclass: ResultCheck
 
   /// `names` are the repositories of the factory.
   class check: stage :: SpecNode repositories: names :: List(String) -> List(ValidationError) =>
