@@ -11,7 +11,7 @@ internal Object subclass: ApprovalCheck
     gates := (stage has: "gates")
       ifTrue: [(stage child: "gates") entriesInFileOrder collect: [:e | e last]]
       ifFalse: [#()]
-    all := #(stage) ++ gates flatMap: [:n | WayCheck nodes: "approvals" in: #(n)]
+    all := (#(stage) ++ gates) flatMap: [:n | WayCheck nodes: "approvals" in: #(n)]
     more := all isEmpty
       ifTrue: [#()]
       ifFalse: [
