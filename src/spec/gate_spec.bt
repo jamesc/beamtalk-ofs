@@ -6,7 +6,11 @@
 /// `when` is the condition that opens it, in prose, or nil when it always
 /// opens. `outputs` describes the answers that later edges may refer to. `answers` are
 /// those that the author has named, and `whenMerged` is the stage to go to, or `end`, once the
-/// pull request of the task is merged, or nil; both are from `x-willow`, see `BeamtalkExtension`.
+/// pull request of the task is merged, or nil.
+///
+/// `approvals` is how many different people have to say yes, or nil if the file doesn't say. Such
+/// a gate has no `when`. `yesIs` is `merged` if only the merge of the pull request counts as that
+/// yes, else nil. All four are from `x-willow`, see `BeamtalkExtension`.
 Value subclass: GateSpec
   field: name :: String = ""
   field: when :: String | Nil = nil
@@ -14,6 +18,24 @@ Value subclass: GateSpec
   field: outputs :: String = ""
   field: answers :: List(String) = #()
   field: whenMerged :: String | Nil = nil
+  field: approvals :: Integer | Nil = nil
+  field: yesIs :: String | Nil = nil
+
+  /// One without `approvals`.
+  class name: name :: String
+      when: condition :: String | Nil
+      prompt: prompt :: String
+      outputs: outputs :: String
+      answers: answers :: List(String)
+      whenMerged: way :: String | Nil -> GateSpec =>
+    GateSpec new: #{
+      #name => name,
+      #when => condition,
+      #prompt => prompt,
+      #outputs => outputs,
+      #answers => answers,
+      #whenMerged => way
+    }
 
   /// The rules for a stage's `gates`.
   class checkMap: node :: SpecNode -> List(ValidationError) =>
@@ -47,5 +69,7 @@ Value subclass: GateSpec
       #prompt => n get: "prompt",
       #outputs => n get: "outputs",
       #answers => BeamtalkExtension answersIn: n,
-      #whenMerged => BeamtalkExtension whenMergedIn: n
+      #whenMerged => BeamtalkExtension whenMergedIn: n,
+      #approvals => BeamtalkExtension approvalsIn: n,
+      #yesIs => BeamtalkExtension yesIsIn: n
     }

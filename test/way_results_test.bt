@@ -4,47 +4,21 @@
 /// The newer form of a stage's `x-willow`: results on the ways, and what goes with them.
 TestCase subclass: WayResultsTest
 
-  textOf: name => (File readAll: "test/fixtures/x-willow/{name}.yaml") unwrap
+  textOf: name => WillowFactory textOf: name
 
-  /// The factory in this text, with every worker that the fixtures name.
-  resolve: text =>
-    workers := #(
-      "triager", "planner", "coder", "reviewer", "publisher", "clerk", "watcher", "writer",
-      "proofreader", "gitlab-coder"
-    )
-    files := workers
-      inject: #{"factory.yaml" => text, "workers/foreman/worker.md" => "workerRole: foreman"}
-      into: [:acc :w | acc at: "workers/{w}/worker.md" put: "\{}"]
-    FactoryResolver
-      resolve: (FactoryTree new: #{
-        #root => ".",
-        #resources => files keys sort collect: [:path |
-          data := (YamlFile parseOrdered: (files at: path) path: path lineOffset: 0 allowEmpty: true
-          ) unwrap
-          #{#kind => kind, #name => name, #markdown => markdown} := FactoryLoader classify: path
-          Resource kind: kind name: name path: path data: data body: (markdown ifTrue: ["Do it."])
-        ]
-      }
-      )
+  resolve: text => WillowFactory resolve: text
 
-  read: name => (self resolve: (self textOf: name)) unwrap
+  read: name => WillowFactory read: name
 
-  errorsIn: text =>
-    (self resolve: text) match: [
-      Result ok: _ -> #();
-      Result error: errors -> errors
-    ]
+  errorsIn: text => WillowFactory errorsIn: text
+
+  short: errors => WillowFactory short: errors
 
   /// The errors in `pair-newer.yaml` after `from` was replaced by `to`, which is in there once.
   change: from to: to =>
     text := self textOf: "pair-newer"
     self assert: (text split: from) size equals: 2
     self errorsIn: (text replaceAll: from with: to)
-
-  short: errors =>
-    errors collect: [:e |
-      "{(e field replaceAll: "blueprint.stages." with: "") replaceAll: "x-willow" with: "X"}:{e rule asString}"
-    ]
 
   /// The only error after that change is at `place`, and its message has `hint`.
   change: from to: to gives: place saying: hint =>
@@ -328,7 +302,7 @@ TestCase subclass: WayResultsTest
       change: ", x-willow: \{asSoonAs: merged}}\n    ship"
       to: "}\n    ship"
       gives: "verify.to[2]:unreachable"
-      saying: "asSoonAs: merged"
+      saying: "or `asSoonAs`"
     self
       change: "\{result: done}"
       to: "\{result: done, returnsFindings: true}"

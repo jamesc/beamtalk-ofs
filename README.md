@@ -303,16 +303,56 @@ stages:
   and `stuck` is always possible, so no way can have it.
 - `onlyAfter` names a gate or several. The way is closed until a person has answered at one of them. `StageVerdict onlyAfter` has them all,
   `after` the first.
-- `asSoonAs: merged` is for a way that the runtime takes by itself. `Stage asSoonAs` has it as `#{"merged" => "end"}`, and
-  `whenMerged` of the stage's gates and of its check of the pull request has it too.
+- `asSoonAs` is for a way that the runtime takes by itself: `merged`, or `main-pipeline` once the pipeline of the default
+  branch has passed. `Stage asSoonAs` has it, for example as `#{"merged" => "end"}`. For `merged`, `whenMerged` of the stage's
+  gates and of its check of the pull request has it too.
 - `updateIssue` says what the runtime changes on the task's issue when the way is taken: `status-and-labels`,
   `close-as-duplicate`, which needs `onlyAfter`, or `add-comment`. `StageVerdict updateIssue` has it.
+- `startTask` is the text of a new task that the runtime starts when the way is taken. `StageVerdict startTask` has it.
 - `checkAs` says what the runtime looks at before a result counts. With `findings` one way has `returnsFindings: true`, for
   mistakes that have to be fixed, and another one doesn't.
 - `exitChecks` hold for each result without `onlyAfter`, and stand in the `checks` and `pullRequestCheck` of its verdict. If no
   way has a `result`, `Stage exitChecks` and `Stage pullRequestCheck` have them. `PullRequestCheck waitFor` has the conditions.
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
   `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
+
+**Approvals.** A stage, or one of its gates, can say how many different people have to say yes before the task goes on:
+
+```yaml
+stages:
+  plan:
+    # as usual, and:
+    x-willow:
+      approvals: 1              # the runtime asks with words of its own
+  verify:
+    # as usual, with a way that has `asSoonAs: merged`, and:
+    gates:
+      merge:
+        prompt: Merge the pull request, or say what has to change.
+        outputs: That it was dropped, or what has to change.
+        x-willow:
+          approvals: 1          # the same with words, buttons or ways of your own
+          yesIs: merged         # only the merge counts as the yes; may be left out
+```
+
+`Stage approvals` and `GateSpec approvals` have the number, or nil, and `GateSpec yesIs` is `merged` or nil. A stage has one
+approval at most. It is always asked, so its gate has no `when`, and it isn't among the verdicts. With `yesIs: merged` the
+number has to be 1, as the host of the pull request counts its own approvals. For a gate that has neither `when` nor
+`approvals`, `approvals` is nil, although it is always asked too. **A runtime that doesn't know the field goes on without
+the approval of a stage.** It does ask at a gate.
+
+**After the merge** a stage can wait for the pipeline of the default branch:
+
+```yaml
+x-willow:
+  exitChecks:
+    - waitFor: main-pipeline
+      otherwise: main-is-red    # one of the stage's `to`; may be left out
+      timeout: 12h              # at most 720h; may be left out
+```
+
+`Stage mainPipelineCheck` has it as a `MainPipelineCheck`, or nil, also if the stage's ways have results. It is the last of the
+`exitChecks` and can't be combined with a wait for the pull request.
 
 #### The older form, and what both have
 

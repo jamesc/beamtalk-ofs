@@ -39,10 +39,13 @@ internal Object subclass: WayCheck
       n -> n fail: rule message: message
     ]
 
+  /// The keys of a stage that are about its results.
+  class resultKeys -> List(String) => #("checkAs", "foremanAlsoChecks")
+
   /// What only the stage of a worker has, and what needs results.
   class checkKind: stage :: SpecNode -> List(ValidationError) =>
     (stage has: "stages") ifTrue: [
-      own := StageForm newerOnStage flatMap: [:key |
+      own := self resultKeys flatMap: [:key |
         self
           refuse: key
           in: stage
@@ -58,7 +61,7 @@ internal Object subclass: WayCheck
       ^own ++ checks ++ (self checkInner: stage)
     ]
     (WayResults isIn: stage) ifFalse: [
-      ^StageForm newerOnStage flatMap: [:key |
+      ^self resultKeys flatMap: [:key |
         self
           refuse: key
           in: stage
@@ -118,7 +121,7 @@ internal Object subclass: WayCheck
     (back includes: (way get: "stage")) ifTrue: [^#()]
     way
       fail: #unreachable
-      message: "nothing leads here, as the other ways have a `result`. Write `x-willow: \{result: <name>}`, or `asSoonAs: merged` if the runtime takes it by itself"
+      message: "nothing leads here, as the other ways have a `result`. Write `x-willow: \{result: <name>}`, or `asSoonAs` if the runtime takes it by itself"
 
   class checkAfter: ext :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
     gates := ResultCheck gatesOf: stage

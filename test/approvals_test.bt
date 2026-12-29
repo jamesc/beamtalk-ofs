@@ -1,0 +1,244 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// Approvals, what comes after the merge, and the definitions of the design as a whole.
+TestCase subclass: ApprovalsTest
+
+  /// The errors in the definition `name` after `from` was replaced by `to`, which is in there once.
+  in: name change: from to: to =>
+    text := WillowFactory textOf: name
+    self assert: (text split: from) size equals: 2
+    WillowFactory errorsIn: (text replaceAll: from with: to)
+
+  /// The only error after that change is at `place`, and its message has `hint`.
+  in: name change: from to: to gives: place saying: hint =>
+    errors := self in: name change: from to: to
+    self assert: (WillowFactory short: errors) equals: #(place)
+    self assert: (errors first message includesSubstring: hint)
+
+  /// The results of a stage with where they lead and the gates that open them.
+  waysOf: stage =>
+    stage result verdicts collect: [:v | #[v name, v stage ifNil: ["?"], v onlyAfter]]
+
+  testTheDefinitionOfBeamtalk =>
+    f := WillowFactory read: "beamtalk"
+    triage := f stage: "triage"
+    self
+      assert: triage result gives
+      equals: "task"
+    self
+      assert: (self waysOf: triage)
+      equals: #(
+        #["clear", "plan", #()],
+        #["already-done", "end", #()],
+        #["is-duplicate", "end", #("maybe-duplicate")],
+        #["dropped", "end", #("maybe-duplicate", "needs-answer")],
+        #["maybe-duplicate", "?", #()],
+        #["needs-answer", "?", #()]
+      )
+    self
+      assert: (triage result verdicts collect: [:v | v updateIssue])
+      equals: #("status-and-labels", nil, "close-as-duplicate", nil, nil, nil)
+    self
+      assert: triage approvals
+      equals: nil
+    plan := f stage: "plan"
+    self assert: plan approvals equals: 1
+    self assert: plan result verdicts first updateIssue equals: "add-comment"
+    self assert: plan result ask equals: "Does the plan name the tests, and for a bug its cause?"
+    code := f stage: "code"
+    self
+      assert: (code entryChecks collect: [:c | c run])
+      equals: #("just check-tools", "just build", "just lint")
+    self
+      assert: code result verdicts first checks
+      equals: #(ExitCheck run: "just ci-changed" in: nil timeoutMs: 7200000)
+    verify := f stage: "verify"
+    pull := PullRequestCheck otherwise: "build" timeoutMs: 259200000 whenMerged: "ship"
+    // The approval isn't among them, as no agent chooses it.
+    self
+      assert: (verify result verdicts
+        collect: [:v | #[v name, v returnsFindings, v pullRequestCheck]]
+      )
+      equals: #(
+        #["good", false, pull],
+        #["needs-changes", true, pull],
+        #["change-wanted", false, nil],
+        #["dropped", false, nil]
+      )
+    merge := verify gates first
+    self assert: merge approvals equals: 1
+    self assert: merge yesIs equals: "merged"
+    self assert: merge whenMerged equals: "ship"
+    self assert: merge answers equals: #("The pull request is dropped.")
+
+  testWhatComesAfterTheMerge =>
+    f := WillowFactory read: "beamtalk"
+    main := f stage: "main"
+    self
+      assert: main mainPipelineCheck
+      equals: (MainPipelineCheck otherwise: "main-is-red" timeoutMs: 43200000)
+    self
+      assert: main pullRequestCheck
+      equals: nil
+    self
+      assert: main exitChecks
+      equals: #()
+    self
+      assert: main result
+      equals: nil
+    red := f stage: "main-is-red"
+    self
+      assert: red result gives
+      equals: "text"
+    self
+      assert: (red result verdicts collect: [:v | v startTask])
+      equals: #("Fix what broke main.", "Revert what broke main.", nil, nil)
+    self
+      assert: red asSoonAs
+      equals: #{"main-pipeline" => "end"}
+    self
+      assert: red gates first whenMerged
+      equals: nil
+    self
+      assert: red gates first approvals
+      equals: nil
+
+  testTheOtherDefinitions =>
+    flow := WillowFactory read: "gitlab-flow"
+    self
+      assert: ((flow stage: "code") result verdicts first pullRequestCheck)
+      equals: (PullRequestCheck new: #{#timeoutMs => 7200000, #waitFor => #("pipeline")})
+    // The runtime does this stage, so its ways have no names.
+    ready := flow stage: "ready"
+    self
+      assert: ready result
+      equals: nil
+    self
+      assert: ready pullRequestCheck
+      equals: (PullRequestCheck otherwise: "code" timeoutMs: 86400000 whenMerged: "ship")
+    self
+      assert: (flow stage: "ship") mainPipelineCheck
+      equals: (MainPipelineCheck otherwise: nil timeoutMs: 21600000)
+    book := WillowFactory read: "handbook"
+    approve := (book stage: "sign-off") gates first
+    self assert: approve approvals equals: 2
+    self assert: approve yesIs equals: nil
+    small := (WillowFactory read: "smallest") stage: "work"
+    self assert: small approvals equals: nil
+
+  /// As in `other/approval-after-build.diff` of the design.
+  testAnApprovalAtAStageWithStages =>
+    text := (WillowFactory textOf: "beamtalk")
+      replaceAll: "      start:\n        to: code\n"
+      with: "      x-willow:\n        approvals: 1\n      start:\n        to: code\n"
+    f := (WillowFactory resolve: text) unwrap
+    self assert: (f stage: "build") approvals equals: 1
+
+  testTheNumberOfApprovals =>
+    #(
+      #("0", "plan.X.approvals:range"),
+      #("two", "plan.X.approvals:type"),
+      #("1.5", "plan.X.approvals:type")
+    )
+      do: [:each |
+        self
+          in: "beamtalk"
+          change: "approvals: 1\n        foreman"
+          to: "approvals: {each first}\n        foreman"
+          gives: each last
+          saying: "Leave it out if nobody has to"
+      ]
+
+  testWhereTheMergeIsTheYes =>
+    self
+      in: "beamtalk"
+      change: "approvals: 1\n            yesIs: merged"
+      to: "approvals: 2\n            yesIs: merged"
+      gives: "verify.gates.merge.X.approvals:range"
+      saying: "set on GitHub or GitLab"
+    self
+      in: "beamtalk"
+      change: "approvals: 1\n            yesIs: merged"
+      to: "yesIs: merged"
+      gives: "verify.gates.merge.X.yesIs:required"
+      saying: "write `approvals: 1`"
+    self
+      in: "beamtalk"
+      change: "yesIs: merged"
+      to: "yesIs: approved"
+      gives: "verify.gates.merge.X.yesIs:enum"
+      saying: "merged"
+    self
+      in: "gitlab-flow"
+      change: "          when: The merge request is merged.\n          x-willow: \{asSoonAs: merged}"
+      to: "          when: The merge request is merged."
+      gives: "ready.gates.merge.X.yesIs:required"
+      saying: "asSoonAs: merged"
+
+  testAStageHasOneApproval =>
+    self
+      in: "beamtalk"
+      change: "        checkAs: findings"
+      to: "        checkAs: findings\n        approvals: 1"
+      gives: "verify.gates.merge.X.approvals:exclusive"
+      saying: "one approval at most"
+    self
+      in: "handbook"
+      change: "          prompt: May this page be published?"
+      to: "          when: It is good.\n          prompt: May this page be published?"
+      gives: "sign-off.gates.approve.when:exclusive"
+      saying: "always asked"
+
+  /// The older form has no approvals.
+  testAnApprovalBelongsToTheNewerForm =>
+    self
+      in: "pair-older"
+      change: "\{whenMerged: end, answers: [It is dropped.]}"
+      to: "\{answers: [It is dropped.], approvals: 1}"
+      gives: "ship.gates.merge.X.answers:exclusive"
+      saying: "Write `buttons`"
+
+  testWaitingForTheMainBranch =>
+    self
+      assert: (self in: "beamtalk" change: "waitFor: main-pipeline" to: "waitFor: [main-pipeline]")
+      equals: #()
+    at := "ship.stages.main.X.exitChecks"
+    self
+      in: "beamtalk"
+      change: "waitFor: main-pipeline"
+      to: "waitFor: [main-pipeline, review]"
+      gives: "{at}[0].waitFor:exclusive"
+      saying: "a stage of its own"
+    self
+      in: "beamtalk"
+      change: "              - waitFor: main-pipeline"
+      to: "              - waitFor: review\n              - waitFor: main-pipeline"
+      gives: "{at}[0]:exclusive"
+      saying: "has to be the last"
+    self
+      in: "beamtalk"
+      change: "waitFor: main-pipeline"
+      to: "waitFor: main"
+      gives: "{at}[0].waitFor:enum"
+      saying: "main-pipeline"
+    self
+      in: "beamtalk"
+      change: "otherwise: main-is-red"
+      to: "otherwise: main-red"
+      gives: "{at}[0].otherwise:unknown_reference"
+      saying: "add a way to it"
+
+  testStartTask =>
+    self
+      in: "beamtalk"
+      change: "startTask: Fix what broke main."
+      to: "startTask: ''"
+      gives: "ship.stages.main-is-red.to[0].X.startTask:type"
+      saying: "non-empty"
+    self
+      in: "beamtalk"
+      change: "\{asSoonAs: main-pipeline}"
+      to: "\{asSoonAs: main-pipeline, startTask: Look.}"
+      gives: "ship.stages.main-is-red.to[3].X.startTask:exclusive"
+      saying: "asSoonAs"

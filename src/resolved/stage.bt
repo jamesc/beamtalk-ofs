@@ -16,6 +16,9 @@
 /// `result` is the form in which the stage says that it is done, if it has one.
 /// `asSoonAs` says where the work goes by itself once the runtime sees something, such as
 /// `#{"merged" => "ship"}`.
+/// `mainPipelineCheck` waits for the pipeline of the default branch after the merge, or is nil.
+/// `approvals` is how many different people have to say yes before the stage is left, or nil if
+/// the stage doesn't say. A gate can have it instead.
 /// `issueWrite` is what the stage writes to the issue of the task, if it does.
 Value subclass: Stage
   field: name :: String = ""
@@ -35,3 +38,5 @@ Value subclass: Stage
   field: issueWrite :: IssueWrite | Nil = nil
   field: result :: StageResult | Nil = nil
   field: asSoonAs :: Dictionary(String, String) = #{}
+  field: mainPipelineCheck :: MainPipelineCheck | Nil = nil
+  field: approvals :: Integer | Nil = nil

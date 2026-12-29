@@ -1,0 +1,60 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ApprovalCheck — the rules for the `approvals` of a stage and of its gates that need more than
+/// the value itself.
+///
+/// An approval is always asked, after everything else, so a stage has one at most.
+internal Object subclass: ApprovalCheck
+
+  class check: stage :: SpecNode -> List(ValidationError) =>
+    gates := (stage has: "gates")
+      ifTrue: [(stage child: "gates") entriesInFileOrder collect: [:e | e last]]
+      ifFalse: [#()]
+    all := #(stage) ++ gates flatMap: [:n | WayCheck nodes: "approvals" in: #(n)]
+    more := all isEmpty
+      ifTrue: [#()]
+      ifFalse: [
+        all rest flatMap: [:n |
+          n
+            fail: #exclusive
+            message: "a stage has one approval at most, and `{all first field}` is there already. Write a gate with `when` for a question"
+        ]
+      ]
+    more ++ (gates flatMap: [:g | self checkGate: g of: stage])
+
+  class checkGate: gate :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    approvals := BeamtalkExtension child: "approvals" in: gate
+    yesIs := BeamtalkExtension child: "yesIs" in: gate
+    asked := (approvals notNil and: [gate has: "when"])
+      ifTrue: [
+        gate
+          fail: "when"
+          rule: #exclusive
+          message: "a gate with `approvals` is always asked. Leave out `when`, or leave out `approvals` if it is only a question"
+      ]
+      ifFalse: [#()]
+    yesIs isNil ifTrue: [^asked]
+    count := approvals isNil
+      ifTrue: [
+        yesIs
+          fail: #required
+          message: "says what counts as an approval: write `approvals: 1` beside it"
+      ]
+      ifFalse: [
+        approvals value > 1
+          ifTrue: [
+            approvals
+              fail: #range
+              message: "must be 1, as the merge is the yes (`yesIs: merged`). How many approvals the pull request needs is set on GitHub or GitLab"
+          ]
+          ifFalse: [#()]
+      ]
+    way := ((WayResults asSoonAsIn: stage) includesKey: "merged")
+      ifTrue: [#()]
+      ifFalse: [
+        yesIs
+          fail: #required
+          message: "needs a way in this stage's `to` with `x-willow: \{asSoonAs: merged}`, where the task goes after the merge"
+      ]
+    asked ++ count ++ way
