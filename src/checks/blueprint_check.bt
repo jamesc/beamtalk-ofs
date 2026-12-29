@@ -62,6 +62,7 @@ internal Object subclass: BlueprintCheck
     mixed := StageForm check: stage
     mixed isEmpty ifFalse: [^mixed]
     (ResultCheck check: stage repositories: (self repositoriesIn: ctx)) ++ (WayCheck check: stage)
+      ++ (ApprovalCheck check: stage)
 
   /// The names in the stage's own `to`.
   class waysOf: stage :: SpecNode -> List(String) =>
@@ -289,7 +290,12 @@ internal Object subclass: BlueprintCheck
   class checkTarget: n :: SpecNode names: names :: List(String) -> List(ValidationError) =>
     ((names includes: n value) or: [n value =:= "end"])
       ifTrue: [#()]
-      ifFalse: [n fail: #unknown_reference message: "this scope has no stage with this name"]
+      ifFalse: [
+        known := names sort collect: [:name | "`{KeyText shown: name}`"]
+        n
+          fail: #unknown_reference
+          message: "this scope has no stage with this name; it has {known join: ", "}"
+      ]
 
   /// The nodes that hold the target names of a `to` field.
   class targets: to :: SpecNode -> List(SpecNode) =>

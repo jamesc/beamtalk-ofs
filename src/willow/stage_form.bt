@@ -18,9 +18,10 @@ internal Object subclass: StageForm
   class olderOnGate -> Dictionary(String, String) =>
     #{"answers" => "`buttons`", "whenMerged" => "`asSoonAs: merged` on a way in `to`"}
 
-  class newerOnStage -> List(String) => #("checkAs", "foremanAlsoChecks")
+  class newerOnStage -> List(String) =>
+    #("approvals", "checkAs", "foremanAlsoChecks")
 
-  class newerOnGate -> List(String) => #("buttons")
+  class newerOnGate -> List(String) => #("approvals", "buttons", "yesIs")
 
   /// An error for each older key of a stage that also has newer ones. `stage` is valid otherwise.
   class check: stage :: SpecNode -> List(ValidationError) =>
@@ -58,7 +59,7 @@ internal Object subclass: StageForm
       flatMap: [:g | self newerOnGate flatMap: [:key | self with: key in: g do: [:n | n]]]
     checks := (BeamtalkExtension entryCheckNodesIn: stage)
       ++ (BeamtalkExtension exitCheckNodesIn: stage)
-      |> select: [:i | i isText or: [i has: PullRequestCheck waitKey]]
+      |> select: [:i | i isText or: [PullRequestCheck isWaitIn: i]]
     onStage ++ onWays ++ onGates ++ checks
 
   class with: key :: String in: n :: SpecNode do: block -> List =>

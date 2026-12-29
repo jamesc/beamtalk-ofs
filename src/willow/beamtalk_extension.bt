@@ -40,6 +40,7 @@ Object subclass: BeamtalkExtension
       #stage ->
         #{
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
+          "approvals" => [:v | self checkApprovals: v],
           "checkAs" => [:v | v oneOf: StageResult checkKinds],
           "foremanAlsoChecks" => [:v | v nonBlank],
           "exitChecks" => [:v | self checkExitChecks: v],
@@ -49,6 +50,8 @@ Object subclass: BeamtalkExtension
       #gate ->
         #{
           "answers" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1],
+          "approvals" => [:v | self checkApprovals: v],
+          "yesIs" => [:v | v oneOf: #("merged")],
           "buttons" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1],
           "whenMerged" => [:v | v nonBlank]
         };
@@ -59,6 +62,7 @@ Object subclass: BeamtalkExtension
           "result" => [:v |
             v nonBlank isEmpty ifTrue: [StageResult checkName: v value at: v] ifFalse: [v nonBlank]
           ],
+          "startTask" => [:v | v nonBlank],
           "returnsFindings" => [:v | v boolean],
           "updateIssue" => [:v | v oneOf: WayResults issueUpdates]
         };
@@ -124,7 +128,7 @@ Object subclass: BeamtalkExtension
 
   /// A command. A stage that has not begun has pushed nothing that it could wait for.
   class checkEntryCheck: i :: SpecNode -> List(ValidationError) =>
-    (PullRequestCheck isIn: i) ifFalse: [^ExitCheck checkEntry: i]
+    (self isWait: i) ifFalse: [^ExitCheck checkEntry: i]
     i
       fail: #exclusive
       message: "only `exitChecks` can wait for something; an entry check is a command, `run`"
@@ -137,7 +141,7 @@ Object subclass: BeamtalkExtension
         (PullRequestCheck isOlderIn: i)
           ifTrue: [PullRequestCheck check: i fields: PullRequestCheck fields]
           ifFalse: [
-            (PullRequestCheck isIn: i)
+            (PullRequestCheck isWaitIn: i)
               ifTrue: [PullRequestCheck checkWait: i]
               ifFalse: [ExitCheck checkEntry: i]
           ]
@@ -156,11 +160,9 @@ Object subclass: BeamtalkExtension
   class checkExitChecks: node :: SpecNode by: block -> List(ValidationError) =>
     each := node list: block min: 1
     each isEmpty ifFalse: [^each]
-    early := (node items take: node items size - 1) select: [:i | PullRequestCheck isIn: i]
+    early := (node items take: node items size - 1) select: [:i | self isWait: i]
     early flatMap: [:i |
-      i
-        fail: #exclusive
-        message: "what waits for the pull request has to be the last, and the only one of its kind"
+      i fail: #exclusive message: "`waitFor` has to be the last entry, and the only one of its kind"
     ]
 
   /// The plugins that the factory in `n` declares.
@@ -218,6 +220,27 @@ Object subclass: BeamtalkExtension
       answers -> answers items collect: [:i | i value]
     ]
 
+  class checkApprovals: n :: SpecNode -> List(ValidationError) =>
+    wrong := n positiveInteger
+    wrong isEmpty ifTrue: [^#()]
+    n
+      fail: wrong first rule
+      message: "must be a whole number of at least 1: how many different people have to say yes. Leave it out if nobody has to"
+
+  /// How many people have to approve at the stage or the gate in `n`, or nil if it doesn't say.
+  class approvalsIn: n :: SpecNode -> Integer | Nil =>
+    (self child: "approvals" in: n) match: [
+      nil -> nil;
+      count -> count value truncated
+    ]
+
+  /// What alone counts as an approval at the gate in `n`, or nil.
+  class yesIsIn: n :: SpecNode -> String | Nil =>
+    (self child: "yesIs" in: n) match: [
+      nil -> nil;
+      sign -> sign value
+    ]
+
   /// Where the gate in `n` leads once the pull request is merged, or nil.
   class whenMergedIn: n :: SpecNode -> String | Nil =>
     (self child: "whenMerged" in: n) match: [
@@ -267,8 +290,17 @@ Object subclass: BeamtalkExtension
 
   /// The commands in the file, whoever gets them.
   class commandsIn: n :: SpecNode -> List(ExitCheck) =>
-    (self exitCheckNodesIn: n) reject: [:i | PullRequestCheck isIn: i]
-      |> collect: [:i | ExitCheck from: i]
+    (self exitCheckNodesIn: n) reject: [:i | self isWait: i] |> collect: [:i | ExitCheck from: i]
+
+  /// The one for the pipeline of the default branch, or nil. It is after the merge, so it isn't
+  /// about a result of an agent, and always stands at the stage.
+  class mainPipelineCheckIn: n :: SpecNode -> MainPipelineCheck | Nil =>
+    found := (self exitCheckNodesIn: n) select: [:i | MainPipelineCheck isIn: i]
+    found isEmpty ifTrue: [nil] ifFalse: [MainPipelineCheck from: found first]
+
+  /// Whether an entry of checks waits for something, and so isn't a command.
+  class isWait: node :: SpecNode -> Boolean =>
+    (PullRequestCheck isOlderIn: node) or: [PullRequestCheck isWaitIn: node]
 
   class pullRequestWaitIn: n :: SpecNode -> PullRequestCheck | Nil =>
     found := (self exitCheckNodesIn: n) select: [:i | PullRequestCheck isIn: i]

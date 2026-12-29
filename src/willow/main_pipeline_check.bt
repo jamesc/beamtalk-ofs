@@ -1,0 +1,26 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// MainPipelineCheck — the entry of a stage's `exitChecks` that waits until the pipeline of the
+/// default branch has passed with the task's change in it, written `waitFor: main-pipeline`.
+///
+/// `otherwise` is the stage to go to if it fails, one of those in the stage's own `to`, or nil.
+/// `timeoutMs` is how long to wait, or nil if the file gives no `timeout`. Which run counts, and
+/// what holds if there is none, is up to the runtime.
+Value subclass: MainPipelineCheck
+  field: otherwise :: String | Nil = nil
+  field: timeoutMs :: Integer | Nil = nil
+
+  class condition -> String => "main-pipeline"
+
+  /// Whether `node` waits for it, for nothing else.
+  class isIn: node :: SpecNode -> Boolean =>
+    (PullRequestCheck isWaitIn: node) ifFalse: [^false]
+    waits := node get: PullRequestCheck waitKey
+    waits =:= self condition or: [waits =:= #(self condition)]
+
+  class from: n :: SpecNode -> MainPipelineCheck =>
+    given := n get: "timeout"
+    MainPipelineCheck
+      otherwise: (n get: "otherwise")
+      timeoutMs: (given isNil ifTrue: [nil] ifFalse: [ExitCheck msIn: given])

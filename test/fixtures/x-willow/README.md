@@ -1,8 +1,10 @@
 # Definitions that use `x-willow`
 
-`test/way_results_test.bt` reads these. The workers that they name are made there.
+`test/way_results_test.bt` and `test/approvals_test.bt` read these. `test/fixtures/willow_factory.bt` makes the workers
+that they name.
 
-- `smallest.yaml` and `beamtalk-older.yaml` are copies from the design in beamtalk-willow,
-  `docs/readable-definition/`: `other/smallest.yaml` and `before/factory.yaml`.
+- These are copies from the design in beamtalk-willow, `docs/readable-definition/`: `beamtalk.yaml` is
+  `after/factory.yaml`, `beamtalk-older.yaml` is `before/factory.yaml`, and `smallest.yaml`,
+  `gitlab-flow.yaml` and `handbook.yaml` are in `other/`.
 - `pair-older.yaml` and `pair-newer.yaml` are the same factory in the two forms that a stage can
   have. They are written for `ofs`.

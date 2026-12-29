@@ -17,7 +17,7 @@ internal Object subclass: WayResults
     #("status-and-labels", "close-as-duplicate", "add-comment")
 
   /// What the runtime can see, for `asSoonAs`.
-  class signals -> List(String) => #("merged")
+  class signals -> List(String) => #("merged", MainPipelineCheck condition)
 
   /// The ways of the stage in `stage`, or none if its `to` is only a name.
   class waysOf: stage :: SpecNode -> List(SpecNode) =>
@@ -84,7 +84,8 @@ internal Object subclass: WayResults
         ifTrue: [BeamtalkExtension pullRequestWaitIn: stage]
         ifFalse: [nil],
       #returnsFindings => (self valueOf: "returnsFindings" in: way) =:= true,
-      #updateIssue => self valueOf: "updateIssue" in: way
+      #updateIssue => self valueOf: "updateIssue" in: way,
+      #startTask => self valueOf: "startTask" in: way
     }
 
   class valueOf: key :: String in: n :: SpecNode -> Dynamic =>

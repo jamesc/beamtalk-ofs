@@ -3,11 +3,10 @@
 
 /// StageSpec — one stage of a blueprint scope: a leaf or a nested scope.
 ///
-/// A leaf has `prompt` (its text) or `promptFile` (a path from the factory
-/// root); a nested scope has `scope`. Exactly one of the three is set. `gates`
-/// is in the order of the file, which is the order they run in. `entryChecks`, `exitChecks`,
-/// `pullRequestCheck`, `issueWrite`, `result` and `asSoonAs` are from `x-willow`, see
-/// `BeamtalkExtension`.
+/// A leaf has `prompt` (its text) or `promptFile` (a path from the factory root); a nested scope
+/// has `scope`. Exactly one of the three is set. `gates` is in the order of the file, which is the
+/// order they run in. `entryChecks`, `exitChecks`, `pullRequestCheck`, `issueWrite`, `result`,
+/// `asSoonAs`, `mainPipelineCheck` and `approvals` are from `x-willow`, see `BeamtalkExtension`.
 Value subclass: StageSpec
   field: name :: String = ""
   field: displayName :: String | Nil = nil
@@ -26,6 +25,8 @@ Value subclass: StageSpec
   field: issueWrite :: IssueWrite | Nil = nil
   field: result :: StageResult | Nil = nil
   field: asSoonAs :: Dictionary(String, String) = #{}
+  field: mainPipelineCheck :: MainPipelineCheck | Nil = nil
+  field: approvals :: Integer | Nil = nil
 
   class fields -> List(String) =>
     #(
@@ -104,7 +105,9 @@ Value subclass: StageSpec
       #pullRequestCheck => BeamtalkExtension pullRequestCheckIn: n,
       #issueWrite => BeamtalkExtension issueWriteIn: n,
       #result => BeamtalkExtension resultIn: n,
-      #asSoonAs => WayResults asSoonAsIn: n
+      #asSoonAs => WayResults asSoonAsIn: n,
+      #mainPipelineCheck => BeamtalkExtension mainPipelineCheckIn: n,
+      #approvals => BeamtalkExtension approvalsIn: n
     }
 
   /// A way of the stage that a merge opens is also open while one of its gates is.

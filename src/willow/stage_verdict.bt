@@ -13,6 +13,7 @@
 /// `after` is the first of them. `returnsFindings` marks the verdict that hands back mistakes to
 /// fix. `updateIssue` is what the runtime changes on the task's issue when the verdict is taken:
 /// `status-and-labels`, `close-as-duplicate`, `add-comment` or nil.
+/// `startTask` is the text of a new task that the runtime starts then, or nil.
 ///
 /// What follows is for the older form; for the other see `WayResults`.
 /// In the file it is a mapping, or only where it leads: `stage:build`, `gate:decide` or `end`.
@@ -27,6 +28,7 @@ Value subclass: StageVerdict
   field: onlyAfter :: List(String) = #()
   field: returnsFindings :: Boolean = false
   field: updateIssue :: String | Nil = nil
+  field: startTask :: String | Nil = nil
 
   class check: node :: SpecNode -> List(ValidationError) =>
     node isText ifTrue: [^self checkTarget: node]

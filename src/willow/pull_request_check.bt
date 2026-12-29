@@ -45,12 +45,16 @@ Value subclass: PullRequestCheck
   class longestMs -> Integer => 2592000000
 
   class isIn: node :: SpecNode -> Boolean =>
-    (self isOlderIn: node) or: [(SpecNode isMapping: node value) and: [node has: self waitKey]]
+    (self isOlderIn: node) or: [(self isWaitIn: node) and: [(MainPipelineCheck isIn: node) not]]
+
+  /// Whether `node` waits for anything.
+  class isWaitIn: node :: SpecNode -> Boolean =>
+    (SpecNode isMapping: node value) and: [node has: self waitKey]
 
   class isOlderIn: node :: SpecNode -> Boolean =>
     (SpecNode isMapping: node value) and: [node has: self key]
 
-  /// The rules for one with `waitFor`.
+  /// The rules for one with `waitFor`, whatever it waits for.
   class checkWait: node :: SpecNode -> List(ValidationError) =>
     #(
       node forbid: #("run") because: "cannot be combined with `waitFor`; write an entry for each",
@@ -66,11 +70,17 @@ Value subclass: PullRequestCheck
         check: [:v | ExitCheck checkTimeout: v longest: self longestMs text: "720h"]
     ) flatten
 
-  /// One condition or a list of them.
+  /// One condition or a list of them. That of the main branch comes after the merge and the others
+  /// before it, so they are never in one list.
   class checkConditions: node :: SpecNode -> List(ValidationError) =>
-    (node value isKindOf: List)
-      ifTrue: [node uniqueList: [:i | i oneOf: self conditions] min: 1]
-      ifFalse: [node oneOf: self conditions]
+    after := MainPipelineCheck condition
+    all := self conditions add: after
+    (node value isKindOf: List) ifFalse: [^node oneOf: all]
+    each := node uniqueList: [:i | i oneOf: all] min: 1
+    (each isEmpty and: [node value size > 1 and: [node value includes: after]]) ifFalse: [^each]
+    node
+      fail: #exclusive
+      message: "`{after}` is after the merge and the others are before it, so write it in a stage of its own"
 
   class check: node :: SpecNode fields: fields :: List(String) -> List(ValidationError) =>
     node mapping: [:n |
