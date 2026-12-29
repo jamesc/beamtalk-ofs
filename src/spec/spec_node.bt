@@ -152,6 +152,13 @@ Value subclass: SpecNode
         ifFalse: [self fail: k rule: #unknown_field message: "unknown field"]
     ]
 
+  /// Every key is in `names` or is somebody else's `x-` field; `reason` says why another can't be
+  /// here.
+  allowOnly: names :: List(String) because: reason :: String -> List(ValidationError) =>
+    others := self.value keys
+      reject: [:k | (names includes: k) or: [(k isKindOf: String) and: [k startsWith: "x-"]]]
+    self forbid: others because: reason
+
   /// Every key in `names` is present.
   require: names :: List(String) -> List(ValidationError) =>
     names flatMap: [:k |

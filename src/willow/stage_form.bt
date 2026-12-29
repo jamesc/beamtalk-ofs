@@ -1,0 +1,73 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// StageForm — the two forms in which a stage can use `x-willow`.
+///
+/// The older one has a table `result: verdicts:` beside the ways, the newer one says it on each
+/// way in `to` (see `WayResults`). Both give the same values. A stage uses one of them; its
+/// stages inside can use the other. `entryChecks` and `exitChecks` with `run` are in both.
+internal Object subclass: StageForm
+
+  /// The older keys of a stage and of a gate, each with what to write in the newer form.
+  class olderOnStage -> Dictionary(String, String) =>
+    #{
+      "issue" => "`updateIssue` on a way in `to`",
+      "result" => "`result` on each way in `to`, and `checkAs` on the stage"
+    }
+
+  class olderOnGate -> Dictionary(String, String) =>
+    #{"answers" => "`buttons`", "whenMerged" => "`asSoonAs: merged` on a way in `to`"}
+
+  class newerOnStage -> List(String) => #("checkAs", "foremanAlsoChecks")
+
+  class newerOnGate -> List(String) => #("buttons")
+
+  /// An error for each older key of a stage that also has newer ones. `stage` is valid otherwise.
+  class check: stage :: SpecNode -> List(ValidationError) =>
+    newer := self newerIn: stage
+    newer isEmpty ifTrue: [^#()]
+    (self olderIn: stage) flatMap: [:entry |
+      #[node, instead] := entry
+      node
+        fail: #exclusive
+        message: "this is the older form, and `{newer first field}` is the newer one; a stage can't mix them. Write {instead}"
+    ]
+
+  /// `#[node, what to write instead]` for each older key.
+  class olderIn: stage :: SpecNode -> List(Array) =>
+    onStage := self olderOnStage keys sort
+      flatMap: [:key | self with: key in: stage do: [:n | #[n, self olderOnStage at: key]]]
+    onGates := (self gatesOf: stage) flatMap: [:g |
+      self olderOnGate keys sort
+        flatMap: [:key | self with: key in: g do: [:n | #[n, self olderOnGate at: key]]]
+    ]
+    waits := (BeamtalkExtension exitCheckNodesIn: stage)
+      select: [:i | PullRequestCheck isOlderIn: i]
+      |> collect: [:i |
+        #[i child: PullRequestCheck key, "`waitFor: [{PullRequestCheck conditions join: ", "}]`"]
+      ]
+    onStage ++ onGates ++ waits
+
+  class newerIn: stage :: SpecNode -> List(SpecNode) =>
+    onStage := self newerOnStage flatMap: [:key | self with: key in: stage do: [:n | n]]
+    onWays := (WayResults waysOf: stage) flatMap: [:w |
+      (BeamtalkExtension rulesAt: #way) keys sort
+        flatMap: [:key | self with: key in: w do: [:n | n]]
+    ]
+    onGates := (self gatesOf: stage)
+      flatMap: [:g | self newerOnGate flatMap: [:key | self with: key in: g do: [:n | n]]]
+    checks := (BeamtalkExtension entryCheckNodesIn: stage)
+      ++ (BeamtalkExtension exitCheckNodesIn: stage)
+      |> select: [:i | i isText or: [i has: PullRequestCheck waitKey]]
+    onStage ++ onWays ++ onGates ++ checks
+
+  class with: key :: String in: n :: SpecNode do: block -> List =>
+    (BeamtalkExtension child: key in: n) match: [
+      nil -> #();
+      found -> #(block value: found)
+    ]
+
+  class gatesOf: stage :: SpecNode -> List(SpecNode) =>
+    (stage has: "gates")
+      ifTrue: [(stage child: "gates") entries collect: [:e | e last]]
+      ifFalse: [#()]

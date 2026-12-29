@@ -4,7 +4,8 @@
 /// StageResult — the form in which a stage says that it is done, from `x-willow: result`.
 ///
 /// `verdicts` are all that it can say, in the order of the file. `gives` is what else it hands
-/// over: a `task`, a `plan`, `commits` or `findings`. It is nil for a stage that has stages,
+/// over: a `task`, a `plan`, `commits` or `findings`, or a `text` that nothing can be looked up
+/// for. It is nil for a stage that has stages,
 /// which takes over the verdict of its last one, and for one that the runtime does itself.
 /// `ask` is one more question for whoever checks the result.
 ///
@@ -19,7 +20,15 @@ Value subclass: StageResult
 
   class kinds -> List(String) => #("task", "plan", "commits", "findings")
 
+  /// Those of `checkAs`, the key of the newer form (`WayResults`).
+  class checkKinds -> List(String) => self kinds add: "text"
+
   class check: node :: SpecNode -> List(ValidationError) =>
+    node isText ifTrue: [
+      ^node
+        fail: #type
+        message: "the name of a result stands on a way in `to`: `x-willow: \{result: <name>}`"
+    ]
     node mapping: [:n |
       #(
         n allow: #("gives", "verdicts", "ask"),
@@ -38,13 +47,13 @@ Value subclass: StageResult
 
   class checkName: name :: String at: n :: SpecNode -> List(ValidationError) =>
     name =:= "stuck"
-      ifTrue: [^n fail: #exclusive message: "every stage has the verdict `stuck` already"]
+      ifTrue: [^n fail: #exclusive message: "every stage has `stuck` already; take another name"]
     (name matchesRegex: "^[a-z][a-z0-9-]\{0,39}\\z")
       ifTrue: [#()]
       ifFalse: [
         n
           fail: #format
-          message: "the name of a verdict must be at most 40 lower-case letters, digits and `-`, a letter first"
+          message: "the name of a result must be at most 40 lower-case letters, digits and `-`, a letter first"
       ]
 
   /// `owner` is the stage that has the result in `n`.

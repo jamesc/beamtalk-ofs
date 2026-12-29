@@ -1,0 +1,204 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// WayCheck — the rules for a stage that has its results on the ways in `to` (`WayResults`), as
+/// far as they need the rest of the stage. `ResultCheck` has those for the older form.
+///
+/// Each way of a stage with results can be reached by something, and each name leads to a gate
+/// that is there.
+internal Object subclass: WayCheck
+
+  class check: stage :: SpecNode -> List(ValidationError) =>
+    ways := WayResults waysOf: stage
+    #(
+      self checkKind: stage,
+      ways flatMap: [:w | self checkWay: w of: stage],
+      self checkNamesOf: stage,
+      SpecNode
+        repeatsIn: (self nodes: "asSoonAs" in: ways)
+        message: "another way of this stage has this already",
+      self checkFindings: stage
+    ) flatten
+
+  /// The nodes under `key` on those of `ways` that have it.
+  class nodes: key :: String in: ways :: List(SpecNode) -> List(SpecNode) =>
+    ways flatMap: [:w |
+      (BeamtalkExtension child: key in: w) match: [
+        nil -> #();
+        n -> #(n)
+      ]
+    ]
+
+  /// `key` of the stage is an error for this reason, if it is there.
+  class refuse: key :: String
+      in: stage :: SpecNode
+      as: rule :: Symbol
+      message: message :: String -> List(ValidationError) =>
+    (BeamtalkExtension child: key in: stage) match: [
+      nil -> #();
+      n -> n fail: rule message: message
+    ]
+
+  /// What only the stage of a worker has, and what needs results.
+  class checkKind: stage :: SpecNode -> List(ValidationError) =>
+    (stage has: "stages") ifTrue: [
+      own := StageForm newerOnStage flatMap: [:key |
+        self
+          refuse: key
+          in: stage
+          as: #exclusive
+          message: "a stage with stages takes over the result of its last one; write this there"
+      ]
+      (WayResults isIn: stage) ifFalse: [^own]
+      checks := self
+        refuse: "exitChecks"
+        in: stage
+        as: #exclusive
+        message: "a stage with stages takes over the result of its last one; write the checks there"
+      ^own ++ checks ++ (self checkInner: stage)
+    ]
+    (WayResults isIn: stage) ifFalse: [
+      ^StageForm newerOnStage flatMap: [:key |
+        self
+          refuse: key
+          in: stage
+          as: #required
+          message: "needs a `result` to check: write `x-willow: \{result: <name>}` on the ways in this stage's `to`, each with `stage` and `when`"
+      ]
+    ]
+    (BeamtalkExtension child: "checkAs" in: stage) isNil ifFalse: [^#()]
+    self
+      refuse: "exitChecks"
+      in: stage
+      as: #exclusive
+      message: "a stage with a `result` needs `checkAs` beside its `exitChecks`: {StageResult checkKinds join: ", "}"
+
+  class checkWay: way :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    ext := BeamtalkExtension nodeIn: way
+    hasResult := ext notNil and: [ext has: "result"]
+    hasSign := ext notNil and: [ext has: "asSoonAs"]
+    (hasResult or: [hasSign]) ifFalse: [
+      ^#(
+        ext isNil
+          ifTrue: [#()]
+          ifFalse: [
+            ext
+              allowOnly: #()
+              because: "needs a `result` beside it, the name by which this way is chosen"
+          ],
+        self checkUnnamed: way of: stage
+      ) flatten
+    ]
+    hasSign ifTrue: [
+      ^ext
+        allowOnly: #("asSoonAs")
+        because: "can't stand beside `asSoonAs`: nobody chooses that way. Write a way of its own for it"
+    ]
+    #(
+      self checkAfter: ext of: stage,
+      ext
+        at: "updateIssue"
+        check: [:v |
+          (v value =:= "close-as-duplicate" and: [(ext has: "onlyAfter") not])
+            ifTrue: [
+              v
+                fail: #required
+                message: "only a person can say that it is a duplicate: write `onlyAfter: <gate>` beside it"
+            ]
+            ifFalse: [#()]
+        ]
+    ) flatten
+
+  /// A way without a name is one for a check that failed.
+  class checkUnnamed: way :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    (WayResults isIn: stage) ifFalse: [^#()]
+    back := (BeamtalkExtension exitCheckNodesIn: stage)
+      select: [:i | (i isText not) and: [i has: "otherwise"]]
+      |> collect: [:i | i get: "otherwise"]
+    (back includes: (way get: "stage")) ifTrue: [^#()]
+    way
+      fail: #unreachable
+      message: "nothing leads here, as the other ways have a `result`. Write `x-willow: \{result: <name>}`, or `asSoonAs: merged` if the runtime takes it by itself"
+
+  class checkAfter: ext :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
+    gates := ResultCheck gatesOf: stage
+    known := gates isEmpty
+      ifTrue: ["it has none"]
+      ifFalse: ["it has {(gates collect: [:g | "`{KeyText shown: g}`"]) join: ", "}"]
+    ext
+      at: "onlyAfter"
+      check: [:v |
+        (WayResults nodesOf: v) flatMap: [:n |
+          (gates includes: n value)
+            ifTrue: [#()]
+            ifFalse: [
+              n fail: #unknown_reference message: "this stage has no gate with this name; {known}"
+            ]
+        ]
+      ]
+
+  /// The results of a stage and its questions are what its agent can say, so each name is there
+  /// once.
+  class checkNamesOf: stage :: SpecNode -> List(ValidationError) =>
+    (WayResults isIn: stage) ifFalse: [^#()]
+    results := self nodes: "result" in: (WayResults waysOf: stage)
+    names := results collect: [:n | n value]
+    (SpecNode repeatsIn: results message: "another way of this stage has this name already")
+      ++ ((WayResults questionsOf: stage) flatMap: [:entry |
+        #[name, gate] := entry
+        same := (names includes: name)
+          ifTrue: [
+            gate
+              fail: #duplicate
+              message: "a way of this stage has a `result` with the same name; an agent couldn't tell them apart"
+          ]
+          ifFalse: [#()]
+        (StageResult checkName: name at: gate) ++ same
+      ]
+      )
+
+  /// The runtime holds the results against the findings, so it has to know which one has them.
+  class checkFindings: stage :: SpecNode -> List(ValidationError) =>
+    (WayResults isIn: stage) ifFalse: [^#()]
+    free := (WayResults resultsOf: stage)
+      select: [:w | (BeamtalkExtension child: "onlyAfter" in: w) isNil]
+    marked := (WayResults resultsOf: stage)
+      select: [:w | (WayResults valueOf: "returnsFindings" in: w) =:= true]
+    checkAs := BeamtalkExtension child: "checkAs" in: stage
+    (checkAs notNil and: [checkAs value =:= "findings"]) ifFalse: [
+      ^(self nodes: "returnsFindings" in: marked)
+        flatMap: [:n | n fail: #exclusive message: "needs `checkAs: findings` on the stage"]
+    ]
+    late := marked reject: [:w | free includes: w]
+    late isEmpty ifFalse: [
+      ^(self nodes: "returnsFindings" in: late) flatMap: [:n |
+        n
+          fail: #exclusive
+          message: "can't stand beside `onlyAfter`: the agent says what it found before anybody is asked"
+      ]
+    ]
+    (marked isNotEmpty and: [free size > marked size]) ifTrue: [^#()]
+    checkAs
+      fail: #required
+      message: "needs two ways without `onlyAfter`: one with `returnsFindings: true` for mistakes that have to be fixed, and one without it for when there are none"
+
+  /// What a stage inside can end with leads somewhere here, and nothing else does, apart from
+  /// what comes from an answer at a gate of this stage.
+  class checkInner: stage :: SpecNode -> List(ValidationError) =>
+    outer := (WayResults resultsOf: stage)
+      select: [:w | (BeamtalkExtension child: "onlyAfter" in: w) isNil]
+      |> collect: [:w | BeamtalkExtension child: "result" in: w]
+    names := outer collect: [:n | n value]
+    inner := ResultCheck verdictsInside: stage
+    known := inner collect: [:v | v name]
+    leaving := inner select: [:v | v stage =:= "end"] |> collect: [:v | v name]
+    unknown := outer reject: [:n | known includes: n value]
+      |> flatMap: [:n |
+        n fail: #unknown_reference message: "no stage inside this one has a result with this name"
+      ]
+    missing := (leaving unique reject: [:name | names includes: name]) flatMap: [:name |
+      (stage child: "to")
+        fail: #required
+        message: "a stage inside ends with the result `{name}`, so a way here needs `result: {name}`"
+    ]
+    unknown ++ missing

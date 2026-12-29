@@ -55,8 +55,13 @@ internal Object subclass: BlueprintCheck
       ifTrue: [self checkPromptFile: (prompt child: "file") in: ctx]
       ifFalse: [#()]
     (ctx workerRef: (stage child: "worker")) ++ file ++ (self checkChecks: stage in: ctx)
-      ++ (self checkGates: stage)
-      ++ (ResultCheck check: stage repositories: (self repositoriesIn: ctx))
+      ++ (self checkGates: stage) ++ (self checkResult: stage in: ctx)
+
+  /// Only that a stage mixes the two forms is said if it does.
+  class checkResult: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    mixed := StageForm check: stage
+    mixed isEmpty ifFalse: [^mixed]
+    (ResultCheck check: stage repositories: (self repositoriesIn: ctx)) ++ (WayCheck check: stage)
 
   /// The names in the stage's own `to`.
   class waysOf: stage :: SpecNode -> List(String) =>
@@ -100,39 +105,44 @@ internal Object subclass: BlueprintCheck
   class checkNodes: nodes :: List(SpecNode)
       ways: ways :: List(String)
       repositories: names :: List(String) -> List(ValidationError) =>
-    nodes flatMap: [:n |
-      merged := n
-        at: "whenMerged"
-        check: [:v |
-          (ways includes: v value)
-            ifTrue: [#()]
-            ifFalse: [
-              v
-                fail: #unknown_reference
-                message: "must be a stage in this stage's own 'to', or 'end' if that is there"
-            ]
-        ]
-      back := n
-        at: "otherwise"
-        check: [:v |
-          ((ways includes: v value) and: [v value =/= "end"])
-            ifTrue: [#()]
-            ifFalse: [
-              v fail: #unknown_reference message: "must be a stage in this stage's own 'to'"
-            ]
-        ]
-      merged ++ back
-        ++ (n
-          at: "in"
+    nodes reject: [:n | n isText]
+      |> flatMap: [:n |
+        merged := n
+          at: "whenMerged"
           check: [:v |
-            (names includes: v value)
+            (ways includes: v value)
               ifTrue: [#()]
               ifFalse: [
-                v fail: #unknown_reference message: "factory.yaml has no repository with this name"
+                v
+                  fail: #unknown_reference
+                  message: "must be a stage in this stage's own 'to', or 'end' if that is there"
               ]
           ]
-        )
-    ]
+        back := n
+          at: "otherwise"
+          check: [:v |
+            ((ways includes: v value) and: [v value =/= "end"])
+              ifTrue: [#()]
+              ifFalse: [
+                v
+                  fail: #unknown_reference
+                  message: "must be a stage in this stage's own 'to'; if it isn't there, add a way to it"
+              ]
+          ]
+        merged ++ back
+          ++ (n
+            at: "in"
+            check: [:v |
+              (names includes: v value)
+                ifTrue: [#()]
+                ifFalse: [
+                  v
+                    fail: #unknown_reference
+                    message: "factory.yaml has no repository with this name"
+                ]
+            ]
+          )
+      ]
 
   class checkPromptFile: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     (ctx prompts at: n value) match: [

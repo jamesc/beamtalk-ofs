@@ -49,6 +49,15 @@ internal Object subclass: ResultCheck
           )
       ]
 
+  /// The verdicts of the stages directly inside `stage`, whichever form each of them has.
+  class verdictsInside: stage :: SpecNode -> List(StageVerdict) =>
+    (BlueprintCheck stagesOf: stage) flatMap: [:s |
+      (BeamtalkExtension resultIn: s) match: [
+        nil -> #();
+        r -> r verdicts
+      ]
+    ]
+
   /// The verdicts of a stage with stages are those that one of its stages has, and each that
   /// leads out of it is among them. One with `after` is none of these: it comes from an answer
   /// at a gate of the stage with stages itself.
@@ -56,16 +65,9 @@ internal Object subclass: ResultCheck
     outer := (n child: "verdicts") entries
       reject: [:e | (e last isText) not and: [e last has: "after"]]
     names := outer collect: [:e | e first]
-    inner := (BlueprintCheck stagesOf: stage) flatMap: [:s |
-      (BeamtalkExtension resultNodeIn: s) match: [
-        nil -> #();
-        r -> (r child: "verdicts") entries
-      ]
-    ]
-    known := inner collect: [:e | e first]
-    leaving := inner
-      select: [:e | (StageVerdict stageOf: (StageVerdict targetIn: e last) value) =:= "end"]
-      |> collect: [:e | e first]
+    inner := self verdictsInside: stage
+    known := inner collect: [:v | v name]
+    leaving := inner select: [:v | v stage =:= "end"] |> collect: [:v | v name]
     unknown := outer flatMap: [:e |
       (known includes: e first)
         ifTrue: [#()]

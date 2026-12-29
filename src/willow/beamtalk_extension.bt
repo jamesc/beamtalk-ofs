@@ -9,6 +9,8 @@
 /// not ignored: a key that isn't in `rulesAt:`, and the field itself at a place that
 /// has none (see `SpecNode allow:`).
 ///
+/// A stage can say the same in two forms, see `StageForm`. The typed values are the same for both.
+///
 /// To add a key, put it into `rulesAt:` with its rules, and if the place is new, list
 /// `keys` among the fields that its class allows.
 ///
@@ -38,6 +40,8 @@ Object subclass: BeamtalkExtension
       #stage ->
         #{
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
+          "checkAs" => [:v | v oneOf: StageResult checkKinds],
+          "foremanAlsoChecks" => [:v | v nonBlank],
           "exitChecks" => [:v | self checkExitChecks: v],
           IssueWrite key => [:v | IssueWrite check: v],
           StageResult key => [:v | StageResult check: v]
@@ -45,7 +49,18 @@ Object subclass: BeamtalkExtension
       #gate ->
         #{
           "answers" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1],
+          "buttons" => [:v | v uniqueList: [:i | self checkAnswer: i] min: 1],
           "whenMerged" => [:v | v nonBlank]
+        };
+      #way ->
+        #{
+          "asSoonAs" => [:v | v oneOf: WayResults signals],
+          "onlyAfter" => [:v | WayResults checkNames: v],
+          "result" => [:v |
+            v nonBlank isEmpty ifTrue: [StageResult checkName: v value at: v] ifFalse: [v nonBlank]
+          ],
+          "returnsFindings" => [:v | v boolean],
+          "updateIssue" => [:v | v oneOf: WayResults issueUpdates]
         };
       #factory ->
         #{"plugins" => [:v | PluginSpec checkMap: v], "tokens" => [:v | v positiveInteger]};
@@ -66,36 +81,86 @@ Object subclass: BeamtalkExtension
   class check: node :: SpecNode at: place :: Symbol -> List(ValidationError) =>
     node mapping: [:n |
       rules := self rulesAt: place
-      (n allow: rules keys sort)
+      (self checkKeys: n at: place)
         ++ (rules keys sort flatMap: [:name | n at: name check: (rules at: name)])
     ]
 
+  /// Every key is one of `place`. The error for another says what to write, if that is known.
+  class checkKeys: n :: SpecNode at: place :: Symbol -> List(ValidationError) =>
+    known := (self rulesAt: place) keys sort
+    n value keys flatMap: [:k |
+      foreign := (k isKindOf: String) and: [(k startsWith: "x-") and: [(self keys includes: k) not]]
+      ((known includes: k) or: [foreign])
+        ifTrue: [#()]
+        ifFalse: [
+          n fail: k rule: #unknown_field message: "unknown field; {self insteadOf: k known: known}"
+        ]
+    ]
+
+  /// What to write for a key that isn't one of `known`: the newer name of an old one, the place
+  /// where it belongs, or else what is possible here.
+  class insteadOf: key known: known :: List(String) -> String =>
+    newer := #{
+      "after" => "`onlyAfter` on a way in `to`",
+      "ask" => "`foremanAlsoChecks` on the stage",
+      "checks" => "`exitChecks` on the stage",
+      "gives" => "`checkAs` on the stage",
+      "verdicts" => "`result` on each way in `to`"
+    }
+    (newer includesKey: key) ifTrue: [^"write {newer at: key}"]
+    places := #{
+      #stage => "a stage",
+      #gate => "a gate",
+      #way => "a way in a stage's `to`",
+      #factory => "the top of factory.yaml",
+      #worker => "a worker"
+    }
+    found := #(#stage, #way, #gate, #factory, #worker)
+      select: [:p | (self rulesAt: p) includesKey: key]
+      |> collect: [:p | places at: p]
+    found isEmpty
+      ifTrue: ["possible here: {known join: ", "}"]
+      ifFalse: ["it belongs to {found join: " or "}"]
+
   /// A command. A stage that has not begun has pushed nothing that it could wait for.
   class checkEntryCheck: i :: SpecNode -> List(ValidationError) =>
-    (PullRequestCheck isIn: i) ifFalse: [^ExitCheck check: i]
+    (PullRequestCheck isIn: i) ifFalse: [^ExitCheck checkEntry: i]
     i
       fail: #exclusive
-      message: "the check of the pull request can only be among the `exitChecks` of a stage"
+      message: "only `exitChecks` can wait for something; an entry check is a command, `run`"
 
-  /// Each is a command, or `pullRequest: green` as the last.
+  /// Each is a command, or as the last one what to wait for at the pull request.
   class checkExitChecks: node :: SpecNode -> List(ValidationError) =>
-    self checkExitChecks: node fields: PullRequestCheck fields
+    self
+      checkExitChecks: node
+      by: [:i |
+        (PullRequestCheck isOlderIn: i)
+          ifTrue: [PullRequestCheck check: i fields: PullRequestCheck fields]
+          ifFalse: [
+            (PullRequestCheck isIn: i)
+              ifTrue: [PullRequestCheck checkWait: i]
+              ifFalse: [ExitCheck checkEntry: i]
+          ]
+      ]
 
-  /// `fields` are those that the check of the pull request can have here.
-  class checkExitChecks: node :: SpecNode fields: fields :: List(String) -> List(ValidationError) =>
-    each := node
-      list: [:i |
-        (PullRequestCheck isIn: i)
-          ifTrue: [PullRequestCheck check: i fields: fields]
+  /// Those of a verdict, which only the older form has.
+  class checkVerdictChecks: node :: SpecNode -> List(ValidationError) =>
+    self
+      checkExitChecks: node
+      by: [:i |
+        (PullRequestCheck isOlderIn: i)
+          ifTrue: [PullRequestCheck check: i fields: PullRequestCheck verdictFields]
           ifFalse: [ExitCheck check: i]
       ]
-      min: 1
+
+  class checkExitChecks: node :: SpecNode by: block -> List(ValidationError) =>
+    each := node list: block min: 1
     each isEmpty ifFalse: [^each]
     early := (node items take: node items size - 1) select: [:i | PullRequestCheck isIn: i]
     early flatMap: [:i |
       i
         fail: #exclusive
-        message: "the check of the pull request has to be the last, and the only one of its kind"
+        message: "what waits for the pull request has to be the last, and the only one of its kind"
     ]
 
   /// The plugins that the factory in `n` declares.
@@ -145,9 +210,10 @@ Object subclass: BeamtalkExtension
       ]
       form: "one line of at most 80 characters, with single spaces between the words"
 
-  /// The names of the answers of the gate in `n`, in the order of the file.
+  /// The names of the answers of the gate in `n`, in the order of the file. `buttons` is the
+  /// newer name.
   class answersIn: n :: SpecNode -> List(String) =>
-    (self child: "answers" in: n) match: [
+    ((self child: "buttons" in: n) ifNil: [self child: "answers" in: n]) match: [
       nil -> #();
       answers -> answers items collect: [:i | i value]
     ]
@@ -172,10 +238,11 @@ Object subclass: BeamtalkExtension
   /// The form in which the stage in `n` says that it is done, or nil.
   class resultIn: n :: SpecNode -> StageResult | Nil =>
     (self resultNodeIn: n) match: [
-      nil -> nil;
+      nil -> (WayResults isIn: n) ifTrue: [WayResults from: n] ifFalse: [nil];
       result -> StageResult from: result of: n
     ]
 
+  /// The table with the verdicts, in the older form.
   class resultNodeIn: n :: SpecNode -> SpecNode | Nil =>
     self child: StageResult key in: n
 
@@ -189,15 +256,26 @@ Object subclass: BeamtalkExtension
       checks -> checks items
     ]
 
-  /// The commands among the `exitChecks` of the stage in `n`, in the order of the file.
+  /// The commands among the `exitChecks` of the stage in `n`, in the order of the file. If its
+  /// ways have results, the verdicts have the checks instead.
   class exitChecksIn: n :: SpecNode -> List(ExitCheck) =>
+    (WayResults isIn: n) ifTrue: [#()] ifFalse: [self commandsIn: n]
+
+  /// The one for the pull request, or nil. As with the commands, a verdict can have it instead.
+  class pullRequestCheckIn: n :: SpecNode -> PullRequestCheck | Nil =>
+    (WayResults isIn: n) ifTrue: [nil] ifFalse: [self pullRequestWaitIn: n]
+
+  /// The commands in the file, whoever gets them.
+  class commandsIn: n :: SpecNode -> List(ExitCheck) =>
     (self exitCheckNodesIn: n) reject: [:i | PullRequestCheck isIn: i]
       |> collect: [:i | ExitCheck from: i]
 
-  /// The one for the pull request, or nil.
-  class pullRequestCheckIn: n :: SpecNode -> PullRequestCheck | Nil =>
+  class pullRequestWaitIn: n :: SpecNode -> PullRequestCheck | Nil =>
     found := (self exitCheckNodesIn: n) select: [:i | PullRequestCheck isIn: i]
-    found isEmpty ifTrue: [nil] ifFalse: [PullRequestCheck from: found first]
+    found isEmpty ifTrue: [^nil]
+    check := PullRequestCheck from: found first
+    merged := (WayResults asSoonAsIn: n) at: "merged" ifAbsent: [nil]
+    merged isNil ifTrue: [check] ifFalse: [check withWhenMerged: merged]
 
   class exitCheckNodesIn: n :: SpecNode -> List(SpecNode) =>
     (self child: "exitChecks" in: n) match: [

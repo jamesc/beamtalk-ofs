@@ -5,11 +5,10 @@
 /// before the stage is left. An entry of `entryChecks` is one too: that has to pass before
 /// any work of the stage begins.
 ///
-/// `run` is the command, as words with one space between them: no shell reads it, so
-/// nothing that would mean something to one is allowed. `in` is the name of the
-/// repository it runs in, or nil for the only one. `timeoutMs` is nil if the file
-/// gives no `timeout`; what holds then is up to the runtime, and so is whether the
-/// command may run at all.
+/// `run` is the command, as words with one space between them: no shell reads it, so nothing that
+/// would mean something to one is allowed. `in` is the name of the repository it runs in, or nil
+/// for the only one. `timeoutMs` is nil if the file gives no `timeout`, or only the command; what
+/// holds then is up to the runtime, and so is whether the command may run at all.
 ///
 /// ## Examples
 /// ```beamtalk
@@ -36,6 +35,18 @@ Value subclass: ExitCheck
         n at: "timeout" check: [:v | self checkTimeout: v longest: self longestMs text: "24h"]
       ) flatten
     ]
+
+  /// As `check:`, or only the command as a text.
+  class checkEntry: node :: SpecNode -> List(ValidationError) =>
+    node isText ifTrue: [^self checkRun: node]
+    (SpecNode isMapping: node value) ifFalse: [
+      ^node fail: #type message: "must be a command, or a mapping with `run` or `waitFor`"
+    ]
+    ((node has: "run") and: [node has: "otherwise"]) ifFalse: [^self check: node]
+    node
+      fail: "otherwise"
+      rule: #exclusive
+      message: "only `waitFor` has it. If a command fails, the agent gets its output and goes on"
 
   class checkRun: n :: SpecNode -> List(ValidationError) =>
     n
@@ -68,6 +79,7 @@ Value subclass: ExitCheck
     (text take: text size - 1) asInteger * unit
 
   class from: n :: SpecNode -> ExitCheck =>
+    n isText ifTrue: [^ExitCheck run: n value in: nil timeoutMs: nil]
     given := n get: "timeout"
     ExitCheck
       run: (n get: "run")
