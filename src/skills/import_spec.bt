@@ -26,9 +26,9 @@ Value subclass: ImportSpec
       #path => r path,
       #alias => r name,
       #codeForge => source at: "codeForge",
-      #owner => source at: "owner",
-      #repo => source at: "repo",
-      #commit => source at: "ref",
+      #owner => (source at: "owner") ifNil: [""],
+      #repo => (source at: "repo") ifNil: [""],
+      #commit => (source at: "ref") ifNil: [""],
       #directory => self plainDirectory: (n get: "path" ifAbsent: ""),
       #include => skills get: "include" ifAbsent: #(),
       #exclude => skills get: "exclude" ifAbsent: #()
