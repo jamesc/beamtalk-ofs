@@ -21,6 +21,8 @@ Value subclass: FactorySpec
   field: plugins :: List(PluginSpec) = #()
   /// How many tokens a task may use at most, from `x-willow`, or nil.
   field: tokens :: Integer | Nil = nil
+  /// What runs which tests, from `x-willow`.
+  field: tests :: List(TestRun) = #()
 
   /// The spec version this library reads.
   class schemaVersion -> String => "0.2.0"
@@ -80,7 +82,8 @@ Value subclass: FactorySpec
         ifNil: [SettingsSpec new],
       #blueprint => n build: "blueprint" with: [:b | ScopeSpec from: b],
       #plugins => BeamtalkExtension pluginsIn: n,
-      #tokens => BeamtalkExtension tokensIn: n
+      #tokens => BeamtalkExtension tokensIn: n,
+      #tests => BeamtalkExtension testsIn: n
     }
 
   /// `repositories` with the code forge filled in where the factory has only

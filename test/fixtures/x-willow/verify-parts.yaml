@@ -1,0 +1,47 @@
+# A stage that looks at a change in parts, each of which can send the work back.
+schemaVersion: "0.2.0"
+name: shop
+repositories:
+  - {owner: acme, name: shop}
+x-willow:
+  tests:
+    - {files: ["test/**"], run: npm test}
+    - {files: ["e2e/**", "shots/**"], job: e2e}
+workerDefaults:
+  harness: {type: claude-code, model: sonnet}
+blueprint:
+  worker: foreman
+  start: {to: build}
+  stages:
+    build:
+      worker: coder
+      prompt: Write it.
+      x-willow:
+        checkAs: commits
+        exitChecks: [npm test]
+      to:
+        - {stage: verify, when: It is committed., x-willow: {result: done}}
+    verify:
+      worker: reviewer
+      start: {to: review}
+      stages:
+        review:
+          worker: reviewer
+          prompt: Read the change.
+          x-willow: {checkAs: findings, answersPoints: true}
+          to:
+            - {stage: try, when: There is no mistake., x-willow: {result: clean}}
+            - {stage: end, when: There is a mistake., x-willow: {result: needs-changes, returnsFindings: true}}
+        try:
+          worker: tester
+          prompt: Try the change.
+          x-willow: {checkAs: findings, answersPoints: true}
+          to:
+            - {stage: end, when: It works., x-willow: {result: works}}
+            - {stage: end, when: It does not work., x-willow: {result: needs-changes, returnsFindings: true}}
+      x-willow:
+        exitChecks:
+          - {waitFor: [pipeline, no-conflict], otherwise: build}
+      to:
+        - {stage: end, when: It works., x-willow: {result: works}}
+        - {stage: build, when: There is a mistake., x-willow: {result: needs-changes}}

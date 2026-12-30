@@ -1,0 +1,95 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// A stage in parts, each of which can send the work back, and what goes with it: `answersPoints`,
+/// and `tests` at the top of the file.
+TestCase subclass: VerifyPartsTest
+
+  read => WillowFactory read: "verify-parts"
+
+  /// The only error after `from` was replaced by `to`, which is in there once, is at `place`, and
+  /// its message has `hint`.
+  change: from to: to gives: place saying: hint =>
+    text := WillowFactory textOf: "verify-parts"
+    self assert: (text split: from) size equals: 2
+    errors := WillowFactory errorsIn: (text replaceAll: from with: to)
+    self assert: (WillowFactory short: errors) equals: #(place)
+    self assert: (errors first message includesSubstring: hint)
+
+  testEachPartLeadsBackAndTheWholeWaitsForThePullRequest =>
+    verify := self read stage: "verify"
+    self
+      assert: (verify result verdicts
+        collect: [:v | #[v name, v stage, v pullRequestCheck waitFor, v pullRequestCheck otherwise]]
+      )
+      equals: #(
+        #["works", "end", #("pipeline", "no-conflict"), "build"],
+        #["needs-changes", "build", #("pipeline", "no-conflict"), "build"]
+      )
+    self
+      assert: (verify result verdicts flatMap: [:v | v checks])
+      equals: #()
+    #("review", "try") do: [:name |
+      self
+        assert: ((self read stage: name) result verdicts collect: [:v | v pullRequestCheck])
+        equals: #(nil, nil)
+    ]
+
+  testCommandsStandAtTheParts =>
+    self
+      change: "        exitChecks:\n          - \{waitFor"
+      to: "        exitChecks:\n          - npm run lint\n          - \{waitFor"
+      gives: "verify.X.exitChecks[0]:exclusive"
+      saying: "Write this one at a stage inside"
+
+  testWhoAnswersThePoints =>
+    f := self read
+    self
+      assert: (#("build", "verify", "review", "try") collect: [:n | (f stage: n) answersPoints])
+      equals: #(false, false, true, true)
+    self
+      change: "\{checkAs: findings, answersPoints: true}\n          to:\n            - \{stage: try"
+      to: "\{checkAs: findings, answersPoints: often}\n          to:\n            - \{stage: try"
+      gives: "verify.stages.review.X.answersPoints:type"
+      saying: "true or false"
+    self
+      change: "checkAs: commits"
+      to: "checkAs: commits\n        answersPoints: true"
+      gives: "build.X.answersPoints:exclusive"
+      saying: "needs `checkAs: findings`"
+    self
+      change: "      x-willow:\n        exitChecks:\n          -"
+      to: "      x-willow:\n        answersPoints: true\n        exitChecks:\n          -"
+      gives: "verify.X.answersPoints:exclusive"
+      saying: "write this there"
+
+  testWhatRunsWhichTests =>
+    self
+      assert: self read tests
+      equals: #(
+        TestRun files: #("test/**") run: "npm test" job: nil,
+        TestRun files: #("e2e/**", "shots/**") run: nil job: "e2e"
+      )
+    self
+      assert: (WillowFactory read: "smallest") tests
+      equals: #()
+
+  testATestHasOneThatRunsIt =>
+    errors := [:entry |
+      text := WillowFactory textOf: "verify-parts"
+        |> replaceAll: "\{files: [""test/**""], run: npm test}" with: entry
+      found := WillowFactory errorsIn: text
+      found collect: [:e | #[(e field split: "tests") last, e rule]]
+    ]
+    self
+      assert: (errors value: "\{files: [""test/**""]}")
+      equals: #(#["[0]", #required])
+    self
+      assert: (errors value: "\{run: npm test}")
+      equals: #(#["[0].files", #required])
+    self
+      assert: (errors value: "\{files: [""../test/**""], job: e2e}")
+      equals: #(#["[0].files[0]", #format])
+    self
+      assert: (errors value: "\{files: [""test/**""], job: e2e, run: npm test}") size
+      equals: 1

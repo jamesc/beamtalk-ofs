@@ -495,7 +495,7 @@ TestCase subclass: WayResultsTest
     ]
     self
       assert: (self short: (more value: "checkAs: task, exitChecks: [just x]"))
-      equals: #("triage.X.checkAs:exclusive", "triage.X.exitChecks:exclusive")
+      equals: #("triage.X.checkAs:exclusive", "triage.X.exitChecks[0]:exclusive")
 
   /// A way that only a failed check leads to needs no name.
   testAWayForAFailedCheck =>

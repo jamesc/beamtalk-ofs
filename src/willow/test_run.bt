@@ -1,0 +1,35 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// TestRun — an entry of `tests` under `x-willow` at the top of `factory.yaml`: what runs the tests
+/// in some files.
+///
+/// `files` are patterns for paths, as in `WayCondition`. One of the other two is nil: `run` is the
+/// command of a check in the blueprint, `job` the name of a job in the pipeline of the pull
+/// request.
+///
+/// With it a runtime can say which tests a change touched and nothing ran.
+Value subclass: TestRun
+  field: files :: List(String) = #()
+  field: run :: String | Nil = nil
+  field: job :: String | Nil = nil
+
+  class key -> String => "tests"
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #("files", "run", "job"),
+        n require: #("files"),
+        n exactlyOne: #("run", "job"),
+        n at: "files" check: [:v | v uniqueList: [:i | WayCondition checkPath: i] min: 1],
+        n at: "run" check: [:v | v nonBlank],
+        n at: "job" check: [:v | v nonBlank]
+      ) flatten
+    ]
+
+  class from: n :: SpecNode -> TestRun =>
+    TestRun
+      files: ((n child: "files") items collect: [:i | i value])
+      run: (n get: "run")
+      job: (n get: "job")

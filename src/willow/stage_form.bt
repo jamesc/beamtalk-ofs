@@ -19,7 +19,7 @@ internal Object subclass: StageForm
     #{"answers" => "`buttons`", "whenMerged" => "`asSoonAs: merged` on a way in `to`"}
 
   class newerOnStage -> List(String) =>
-    #("approvals", "checkAs", "foremanAlsoChecks")
+    #("answersPoints", "approvals", "checkAs", "foremanAlsoChecks")
 
   class newerOnGate -> List(String) => #("approvals", "buttons", "yesIs")
 
