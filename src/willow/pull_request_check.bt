@@ -24,6 +24,10 @@
 /// `updateBranch` is the command with which the runtime checks a merge that it made itself, since
 /// the target branch has moved on, or nil: then it makes none.
 ///
+/// `reviewers` are the logins in `from`, next to `waitFor: review`: each of them has to have
+/// reviewed what the pull request has then. It is empty if the file names nobody. What counts as a
+/// review, and who is asked for one, is up to the runtime.
+///
 /// They come last in `exitChecks`: whatever else has to pass can change what is pushed.
 Value subclass: PullRequestCheck
   field: otherwise :: String | Nil = nil
@@ -32,6 +36,7 @@ Value subclass: PullRequestCheck
   field: waitFor :: List(String) = #("pipeline", "review", "no-conflict")
   field: updateBranch :: ExitCheck | Nil = nil
   field: steps :: List(PullRequestCheck) = #()
+  field: reviewers :: List(String) = #()
 
   /// One for all of `conditions`.
   class otherwise: back :: String | Nil
@@ -42,6 +47,8 @@ Value subclass: PullRequestCheck
   class key -> String => "pullRequest"
 
   class waitKey -> String => "waitFor"
+
+  class reviewersKey -> String => "from"
 
   /// Those that make a pull request green.
   class conditions -> List(String) => #("pipeline", "review", "no-conflict")
@@ -77,14 +84,52 @@ Value subclass: PullRequestCheck
       node
         forbid: #("whenMerged")
         because: "write `x-willow: \{asSoonAs: merged}` on the way in `to`",
-      node allow: #("waitFor", "otherwise", "timeout", "updateBranch", "run", "in", "whenMerged"),
+      node allow: #(
+        "waitFor", "otherwise", "timeout", "updateBranch", "from", "run", "in", "whenMerged"
+      ),
       node at: self waitKey check: [:v | self checkConditions: v],
+      self checkReviewers: node,
       node at: "otherwise" check: [:v | v nonBlank],
       node
         at: "timeout"
         check: [:v | ExitCheck checkTimeout: v longest: self longestMs text: "720h"],
       self checkUpdate: node
     ) flatten
+
+  /// One login or a list of them. A bot on GitHub has `[bot]` after its name. Case makes no
+  /// difference on a code host, so it makes none here.
+  class checkReviewers: node :: SpecNode -> List(ValidationError) =>
+    (node has: self reviewersKey) ifFalse: [^#()]
+    waits := node get: self waitKey
+    isReview := waits =:= "review" or: [(waits isKindOf: List) and: [waits includes: "review"]]
+    isReview ifFalse: [
+      ^node
+        forbid: #(self reviewersKey)
+        because: "names who has to have reviewed, so it needs `review` in `waitFor`"
+    ]
+    node
+      at: self reviewersKey
+      check: [:v |
+        (v value isKindOf: List)
+          ifFalse: [self checkLogin: v]
+          ifTrue: [
+            each := v uniqueList: [:i | self checkLogin: i] min: 1
+            names := each isEmpty ifTrue: [v value collect: [:n | n lowercase]] ifFalse: [#()]
+            names unique size =:= names size
+              ifTrue: [each]
+              ifFalse: [v fail: #uniqueItems message: "has the same login twice"]
+          ]
+      ]
+
+  class checkLogin: node :: SpecNode -> List(ValidationError) =>
+    isLogin := node value match: [
+      s :: String -> s matchesRegex: "^[A-Za-z0-9][A-Za-z0-9_.-]*(\\[bot\\])?\\z";
+      _ -> false
+    ]
+    isLogin ifTrue: [^#()]
+    node
+      fail: #format
+      message: "has to be the login of a reviewer, such as GitLabDuo or some-app[bot], without an @"
 
   /// The command is written as in `exitChecks`. If it fails, or the branches are in conflict, the
   /// work has to go to a stage that can fix that.
@@ -144,7 +189,12 @@ Value subclass: PullRequestCheck
       ],
       #updateBranch => (n has: "updateBranch")
         ifTrue: [ExitCheck from: (n child: "updateBranch")]
-        ifFalse: [nil]
+        ifFalse: [nil],
+      #reviewers => (n get: self reviewersKey) match: [
+        nil -> #();
+        one :: String -> #(one);
+        all -> all
+      ]
     }
 
   /// The one for `nodes`, the entries of a stage that wait for something at the pull request.
@@ -158,7 +208,8 @@ Value subclass: PullRequestCheck
       #otherwise => backs isEmpty ifTrue: [nil] ifFalse: [backs first],
       #waitFor => self all select: [:c | waits includes: c],
       #updateBranch => updates isEmpty ifTrue: [nil] ifFalse: [updates first],
-      #steps => steps
+      #steps => steps,
+      #reviewers => steps flatMap: [:s :: PullRequestCheck | s reviewers]
     }
 
   /// The rules for several of them in one stage, each of which is valid.

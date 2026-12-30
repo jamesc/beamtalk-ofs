@@ -122,6 +122,25 @@ TestCase subclass: WayResultsTest
         #[#("host-approvals", "host-rules"), nil, nil]
       )
 
+  testWhoHasToHaveReviewed =>
+    with := [:more |
+      text := (self textOf: "pair-newer")
+        replaceAll: "          - just ci\n      to:"
+        with: "          - \{waitFor: [pipeline]}\n          - \{waitFor: review{more}}\n      to:"
+      ((self resolve: text) unwrap stage: "ship") pullRequestCheck
+    ]
+    self assert: (with value: "") reviewers equals: #()
+    one := with value: ", from: GitLabDuo"
+    self
+      assert: one reviewers
+      equals: #("GitLabDuo")
+    self
+      assert: (one steps collect: [:s | s reviewers])
+      equals: #(#(), #("GitLabDuo"))
+    self
+      assert: (with value: ", from: ['copilot[bot]', ann]") reviewers
+      equals: #("copilot[bot]", "ann")
+
   testAStageWhosePullRequestIsADraft =>
     text := self textOf: "pair-newer"
     more := text
@@ -328,6 +347,24 @@ TestCase subclass: WayResultsTest
       to: "{first}          - \{waitFor: review, otherwise: verify, updateBranch: just x}"
       gives: "{at}[2].updateBranch:exclusive"
       saying: "one is enough"
+
+  testWhoCanBeNamedForAReview =>
+    at := "code.X.exitChecks[1].from"
+    #(
+      {"waitFor: pipeline, from: ann", at, "exclusive", "needs `review`"},
+      {"waitFor: review, from: '@ann'", at, "format", "without an @"},
+      {"waitFor: review, from: 7", at, "format", "login of a reviewer"},
+      {"waitFor: review, from: [ann, 'b c']", "{at}[1]", "format", "login of a reviewer"},
+      {"waitFor: [review, pipeline], from: [ann, Ann]", at, "uniqueItems", "same login twice"}
+    )
+      do: [:row |
+        {written, place, rule, words} := row
+        self
+          change: "          - just docs"
+          to: "          - \{{written}}"
+          gives: "{place}:{rule}"
+          saying: words
+      ]
 
   /// Each is told by the name that it is written with.
   testAnEntryThatWaitsStandsAfterTheCommands =>
