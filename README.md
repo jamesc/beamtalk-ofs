@@ -301,6 +301,7 @@ stages:
 - `result` is the name by which an agent chooses the way. If one way of a stage has it, each needs it, apart from those with
   `asSoonAs` and one that only `otherwise` leads to. `Stage result` then is a `StageResult`. Its verdicts are the ways in the
   order of the file, and after them the gates with `when`: asking there is also a way to end the work. Each name is there once,
+  apart from [ways with a condition](#conditions-and-skipped-stages),
   and `stuck` is always possible, so no way can have it.
 - `onlyAfter` names a gate or several. The way is closed until a person has answered at one of them. `StageVerdict onlyAfter` has them all,
   `after` the first.
@@ -324,6 +325,38 @@ stages:
 - `draft: true` on a stage says that the pull request which it opens is a draft until the runtime marks it ready. `Stage isDraft` has it.
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
   `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
+
+#### Conditions and skipped stages
+
+```yaml
+to:
+  - stage: build
+    when: It is a small fix.
+    x-willow:
+      result: small
+      onlyIf: {label: S, files: 5, lines: 100}    # all that is there has to hold
+      skips: plan
+  - stage: plan
+    when: It is a small fix, but not one that may go without a plan.
+    x-willow: {result: small}
+```
+
+- `onlyIf` is what the runtime itself has to see before the way is open: `label`, one that the task's issue has; `changes`, patterns
+  for paths, of which a file of the change has to fit one; `files` and `lines`, how large the change may be at most. When it looks at each is up
+  to the runtime. `onlyIf` can't stand beside `onlyAfter` or `returnsFindings`.
+- Several ways can have the same `result` then. The runtime takes the first whose `onlyIf` holds, and the last has none. They have the
+  same `updateIssue`, and at least one of them has `skips`. They are one `StageVerdict`: the last way, with the others in `conditional`. So a runtime that
+  doesn't know `conditional` takes the way that is always open.
+- `skips` names the stage beside this one that the way leaves out. It can also stand on a way without `onlyIf`, which an agent chooses.
+
+#### One session for several stages
+
+`session: <word>` on stages says that those with the same word are one conversation, also when a stage is entered again. The spec only has
+that for stages inside another one with the same worker. What an agent may do still goes by the worker of the present stage. `Stage session` has the word, or nil.
+
+- It is for a stage whose worker isn't that of the scope around it. If the stage has stages, those of its own worker are in the session.
+- All workers of one session have the same harness.
+- A stage with `checkAs: findings` can't have one, nor can one inside a stage with the same word.
 
 **Approvals.** A stage, or one of its gates, can say how many different people have to say yes before the task goes on:
 

@@ -1,0 +1,56 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// WayCondition — `onlyIf` on a way in a stage's `to`: what the runtime itself has to see before
+/// that way is open. All that it has must hold.
+///
+/// `label` is one that the task's issue has. `changes` are patterns for paths: at least one file
+/// that the task changes fits one of them. `files` and `lines` are how many the change may have at
+/// most. What is nil or empty doesn't matter.
+///
+/// When each is looked at, and how a file is held against a pattern, is up to the runtime. The size
+/// of a change is only known once there is one.
+Value subclass: WayCondition
+  field: label :: String | Nil = nil
+  field: changes :: List(String) = #()
+  field: files :: Integer | Nil = nil
+  field: lines :: Integer | Nil = nil
+
+  class key -> String => "onlyIf"
+
+  class fields -> List(String) => #("label", "changes", "files", "lines")
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node isEmptyMapping
+      ifTrue: [^node fail: #range message: "needs at least one of: {self fields join: ", "}"]
+    node mapping: [:n |
+      #(
+        n allow: self fields,
+        n at: "label" check: [:v | v nonBlank],
+        n at: "changes" check: [:v | v uniqueList: [:i | self checkPath: i] min: 1],
+        n at: "files" check: [:v | v positiveInteger],
+        n at: "lines" check: [:v | v positiveInteger]
+      ) flatten
+    ]
+
+  /// A pattern is for paths from the root of a repository, so another kind never fits.
+  class checkPath: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:s |
+        (s matchesRegex: "\\S")
+          and: [(s startsWith: "/") not and: [((s splitOn: "/") includes: "..") not]]
+      ]
+      form: "a path from the root of the repository, with `*` and `**` as patterns"
+
+  class from: n :: SpecNode -> WayCondition =>
+    WayCondition new: #{
+      #label => n get: "label",
+      #changes => (n has: "changes")
+        ifTrue: [(n child: "changes") items collect: [:i | i value]]
+        ifFalse: [#()],
+      #files => self countOf: "files" in: n,
+      #lines => self countOf: "lines" in: n
+    }
+
+  class countOf: key :: String in: n :: SpecNode -> Integer | Nil =>
+    (n has: key) ifTrue: [(n get: key) truncated] ifFalse: [nil]

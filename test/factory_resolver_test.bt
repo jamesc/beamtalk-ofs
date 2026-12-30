@@ -233,7 +233,7 @@ TestCase subclass: FactoryResolverTest
     s := f stage: "s"
     self
       assertFilled: s
-      unset: #(#scope, #result, #asSoonAs, #mainPipelineCheck, #approvals, #isDraft)
+      unset: #(#scope, #result, #asSoonAs, #mainPipelineCheck, #approvals, #isDraft, #session)
     self assert: s name equals: "s"
     self assert: s displayName equals: "S"
     self assert: s description equals: "a stage"

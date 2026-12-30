@@ -1,0 +1,57 @@
+# A small task goes without `plan`, `design` runs only when it is needed, and `plan` and `build` are
+# one conversation.
+schemaVersion: "0.2.0"
+name: one-session
+repositories:
+  - {owner: acme, name: shop}
+workerDefaults:
+  harness: {type: claude-code, model: sonnet}
+blueprint:
+  worker: foreman
+  start: {to: triage}
+  stages:
+    triage:
+      worker: triager
+      prompt: Look.
+      x-willow: {checkAs: task}
+      to:
+        - stage: build
+          when: It is a small fix.
+          x-willow: {result: small, onlyIf: {label: S, files: 5, lines: 100}, skips: plan}
+        - {stage: plan, when: "It is small, but not enough.", x-willow: {result: small}}
+        - {stage: plan, when: It can be planned., x-willow: {result: clear}}
+    plan:
+      worker: planner
+      start: {to: write}
+      stages:
+        write:
+          worker: planner
+          prompt: Plan it.
+          x-willow: {checkAs: plan}
+          to:
+            - {stage: design, when: It has the label., x-willow: {result: ready, onlyIf: {label: ide}}}
+            - stage: design
+              when: It changes what people see.
+              x-willow: {result: ready, onlyIf: {changes: ["editors/**", "desktop/**"]}}
+            - {stage: end, when: Nothing of it shows., x-willow: {result: ready, skips: design}}
+        design:
+          worker: writer
+          prompt: Draw it.
+          to: end
+      to:
+        - {stage: build, when: It can be carried out., x-willow: {result: ready}}
+      x-willow: {session: author, approvals: 1}
+    build:
+      worker: coder
+      prompt: Write it.
+      x-willow: {session: author, checkAs: commits}
+      to:
+        - {stage: verify, when: It is committed., x-willow: {result: done}}
+        - {stage: plan, when: It is too large., x-willow: {result: was-needed}}
+    verify:
+      worker: reviewer
+      prompt: Look for mistakes.
+      x-willow: {checkAs: findings}
+      to:
+        - {stage: end, when: There is none., x-willow: {result: good}}
+        - {stage: build, when: There is one., x-willow: {result: bad, returnsFindings: true}}

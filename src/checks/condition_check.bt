@@ -1,0 +1,83 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ConditionCheck — the rules for `onlyIf` and `skips` on the ways of a stage, as far as they need
+/// the other ways.
+///
+/// Several ways can have the same `result`. The runtime takes the first whose `onlyIf` holds, so
+/// the last has none and there always is a way.
+internal Object subclass: ConditionCheck
+
+  /// `names` are the stages beside this one.
+  class check: stage :: SpecNode
+      named: own :: String
+      among: names :: List(String) -> List(ValidationError) =>
+    ways := WayResults resultsOf: stage
+    #(
+      ways flatMap: [:w | self checkBeside: w],
+      (WayResults groupsOf: stage) flatMap: [:g | self checkGroup: g],
+      ways flatMap: [:w | self checkSkips: w of: own among: names]
+    ) flatten
+
+  /// A person's answer opens a way by itself, and mistakes that were found are never left out.
+  class checkBeside: way :: SpecNode -> List(ValidationError) =>
+    (BeamtalkExtension child: WayCondition key in: way) isNil ifTrue: [^#()]
+    (way child: (BeamtalkExtension keyIn: way))
+      forbid: #("onlyAfter", "returnsFindings")
+      because: "can't stand beside `onlyIf`, which is for what an agent says without a question"
+
+  /// `ways` have the same result, in the order of the file.
+  class checkGroup: ways :: List(SpecNode) -> List(ValidationError) =>
+    exts := ways collect: [:w | BeamtalkExtension nodeIn: w]
+    name := (exts first) get: "result"
+    open := exts reject: [:e | e has: WayCondition key]
+    open isEmpty ifTrue: [
+      ^(exts last child: WayCondition key)
+        fail: #required
+        message: "if this isn't so, `{name}` leads nowhere: write a way with `result: {name}` and without `onlyIf` after it"
+    ]
+    ways size =:= 1 ifTrue: [^#()]
+    unnamed := (open drop: 1) flatMap: [:e |
+      (e child: "result")
+        fail: #duplicate
+        message: "another way of this stage has this name already; only one of them can be without `onlyIf`"
+    ]
+    unnamed isEmpty ifFalse: [^unnamed]
+    (exts last has: WayCondition key) ifTrue: [
+      ^(exts last child: WayCondition key)
+        fail: #unreachable
+        message: "the way with `result: {name}` before this one has no `onlyIf`, so this is never taken. Write that one last"
+    ]
+    changes := (exts collect: [:e | e get: "updateIssue"]) unique
+    issue := changes size =:= 1
+      ifTrue: [#()]
+      ifFalse: [
+        exts last
+          fail: #exclusive
+          message: "the ways with `result: {name}` need the same `updateIssue`, as the agent can't tell which of them is taken"
+      ]
+    skipping := (exts anySatisfy: [:e | e has: "skips"])
+      ifTrue: [#()]
+      ifFalse: [
+        exts last
+          fail: #required
+          message: "say with `skips: <stage>` on one of the ways with `result: {name}` which stage it leaves out"
+      ]
+    issue ++ skipping
+
+  class checkSkips: way :: SpecNode
+      of: own :: String
+      among: names :: List(String) -> List(ValidationError) =>
+    (BeamtalkExtension nodeIn: way)
+      at: "skips"
+      check: [:v |
+        v value =:= (way get: "stage")
+          ifTrue: [
+            v fail: #exclusive message: "this way leads to that stage, so it doesn't skip it"
+          ]
+          ifFalse: [
+            (v value =/= own and: [names includes: v value])
+              ifTrue: [#()]
+              ifFalse: [v fail: #unknown_reference message: "must be another stage beside this one"]
+          ]
+      ]

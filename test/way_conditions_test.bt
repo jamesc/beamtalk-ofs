@@ -1,0 +1,182 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `session` on stages, and `onlyIf` and `skips` on ways.
+TestCase subclass: WayConditionsTest
+
+  /// The errors in `one-session.yaml` after `from` was replaced by `to`, which is in there once.
+  change: from to: to =>
+    text := WillowFactory textOf: "one-session"
+    self assert: (text split: from) size equals: 2
+    WillowFactory errorsIn: (text replaceAll: from with: to)
+
+  /// The only error after that change is at `place`, and its message has `hint`.
+  change: from to: to gives: place saying: hint =>
+    errors := self change: from to: to
+    self assert: (WillowFactory short: errors) equals: #(place)
+    self assert: (errors first message includesSubstring: hint)
+
+  testWaysWithOneResultAreOneVerdict =>
+    f := WillowFactory read: "one-session"
+    look := (f stage: "triage") result verdicts
+    self
+      assert: (look collect: [:v | #[v name, v stage, v onlyIf]])
+      equals: #(#["small", "plan", nil], #["clear", "plan", nil])
+    self
+      assert: look first conditional size
+      equals: 1
+    small := look first conditional first
+    self assert: #[small name, small stage, small skips] equals: #["small", "build", "plan"]
+    self assert: small onlyIf equals: (WayCondition label: "S" changes: #() files: 5 lines: 100)
+    self assert: look last conditional equals: #()
+    ready := (f stage: "write") result verdicts
+    self
+      assert: ready size
+      equals: 1
+    self
+      assert: ready first stage
+      equals: "end"
+    self
+      assert: ready first skips
+      equals: "design"
+    self
+      assert: (ready first conditional collect: [:v | #[v stage, v onlyIf]])
+      equals: #(
+        #["design", WayCondition label: "ide" changes: #() files: nil lines: nil],
+        #[
+          "design",
+          WayCondition label: nil changes: #("editors/**", "desktop/**") files: nil lines: nil
+        ]
+      )
+
+  testStagesWithOneSession =>
+    f := WillowFactory read: "one-session"
+    self
+      assert: (#("triage", "plan", "write", "design", "build", "verify")
+        collect: [:n | (f stage: n) session]
+      )
+      equals: #(nil, "author", nil, nil, "author", nil)
+
+  testTheLastWayHasNoCondition =>
+    self
+      change: "        - \{stage: plan, when: ""It is small, but not enough."", x-willow: \{result: small}}\n"
+      to: ""
+      gives: "triage.to[0].X.onlyIf:required"
+      saying: "a way with `result: small` and without `onlyIf` after it"
+    self
+      change: "\{result: ready, skips: design}"
+      to: "\{result: ready, onlyIf: \{label: x}, skips: design}"
+      gives: "plan.stages.write.to[2].X.onlyIf:required"
+      saying: "leads nowhere"
+    self
+      change: "\{result: clear}"
+      to: "\{result: small}"
+      gives: "triage.to[2].X.result:duplicate"
+      saying: "only one of them can be without `onlyIf`"
+    self
+      change: "\{result: clear}"
+      to: "\{result: small, onlyIf: \{label: x}}"
+      gives: "triage.to[2].X.onlyIf:unreachable"
+      saying: "Write that one last"
+
+  testWaysWithOneResultSayWhatIsSkippedAndDoTheSame =>
+    self
+      change: ", skips: plan}"
+      to: "}"
+      gives: "triage.to[1].X:required"
+      saying: "skips: <stage>"
+    self
+      change: "x-willow: \{result: small}"
+      to: "x-willow: \{result: small, updateIssue: add-comment}"
+      gives: "triage.to[1].X:exclusive"
+      saying: "the same `updateIssue`"
+
+  testWhatCanBeSkipped =>
+    #("biuld", "triage", "design") do: [:name |
+      self
+        change: "skips: plan"
+        to: "skips: {name}"
+        gives: "triage.to[0].X.skips:unknown_reference"
+        saying: "another stage beside this one"
+    ]
+    self
+      change: "skips: plan"
+      to: "skips: build"
+      gives: "triage.to[0].X.skips:exclusive"
+      saying: "leads to that stage"
+    // An agent can judge it too, without a condition.
+    self assert: (self change: "\{result: clear}" to: "\{result: clear, skips: build}") equals: #()
+
+  testWhatAConditionCanHave =>
+    at := "triage.to[0].X.onlyIf"
+    from := "\{label: S, files: 5, lines: 100}"
+    self change: from to: "\{}" gives: "{at}:range" saying: "at least one of: label, changes"
+    self change: from to: "small" gives: "{at}:type" saying: "mapping"
+    self change: from to: "\{size: S}" gives: "{at}.size:unknown_field" saying: "unknown"
+    self change: from to: "\{files: 0}" gives: "{at}.files:range" saying: "1"
+    self change: from to: "\{changes: []}" gives: "{at}.changes:range" saying: "at least 1"
+    #("/etc/x", "a/../b", "''") do: [:path |
+      self
+        change: from
+        to: "\{changes: [{path}]}"
+        gives: "{at}.changes[0]:format"
+        saying: "from the root of the repository"
+    ]
+
+  testAConditionIsForWhatAnAgentSays =>
+    errors := self
+      change: "\{result: bad, returnsFindings: true}"
+      to: "\{result: bad, returnsFindings: true, onlyIf: \{files: 1}}"
+    self
+      assert: ((WillowFactory short: errors) includes: "verify.to[1].X.returnsFindings:exclusive")
+
+  testWhoCannotShareASession =>
+    self
+      change: "\{checkAs: findings}"
+      to: "\{checkAs: findings, session: author}"
+      gives: "verify.X.session:exclusive"
+      saying: "begins anew each time"
+    self
+      change: "          x-willow: \{checkAs: plan}"
+      to: "          x-willow: \{checkAs: plan, session: author}"
+      gives: "plan.stages.write.X.session:exclusive"
+      saying: "runs in its session"
+    self
+      change: "          prompt: Draw it."
+      to: "          prompt: Draw it.\n          x-willow: \{session: author}"
+      gives: "plan.stages.design.X.session:exclusive"
+      saying: "isn't over yet"
+    self
+      change: "      worker: coder"
+      to: "      worker: foreman"
+      gives: "build.X.session:exclusive"
+      saying: "the foreman's own stages"
+    self
+      change: "\{session: author, checkAs: commits}"
+      to: "\{session: The Author, checkAs: commits}"
+      gives: "build.X.session:format"
+      saying: "lower-case letters"
+
+  /// A stage with stages has the session of its own worker, so what that one looks for counts too.
+  testAReviewerWithStagesCannotShareASessionEither =>
+    errors := self
+      change: "\{checkAs: plan}\n          to:"
+      to: "\{checkAs: findings}\n          to:\n            - \{stage: end, when: x, x-willow: \{result: bad, returnsFindings: true}}"
+    self assert: ((WillowFactory short: errors) includes: "plan.X.session:exclusive")
+
+  testASessionStaysWithOneProgram =>
+    text := WillowFactory textOf: "one-session"
+    other := WillowFactory resolve: text with: #{"planner" => "harness: \{type: codex, model: gpt}"}
+    errors := other match: [
+      Result ok: _ -> #();
+      Result error: e -> e
+    ]
+    self assert: (WillowFactory short: errors) size equals: 1
+    self assert: (errors first message includesSubstring: "can't change the program")
+    alone := WillowFactory
+      resolve: (text
+        replaceAll: "\{session: author, approvals: 1}"
+        with: "\{session: planning, approvals: 1}"
+      )
+      with: #{"planner" => "harness: \{type: codex, model: gpt}"}
+    self assert: alone isOk
