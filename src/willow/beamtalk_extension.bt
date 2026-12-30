@@ -129,10 +129,15 @@ Object subclass: BeamtalkExtension
 
   /// A command. A stage that has not begun has pushed nothing that it could wait for.
   class checkEntryCheck: i :: SpecNode -> List(ValidationError) =>
-    (self isWait: i) ifFalse: [^ExitCheck checkEntry: i]
+    (self isWait: i) ifTrue: [
+      ^i
+        fail: #exclusive
+        message: "only `exitChecks` can wait for something; an entry check is a command, `run`"
+    ]
+    ((IssueCheck isIn: i) or: [CommitsCheck isIn: i]) ifFalse: [^ExitCheck checkEntry: i]
     i
       fail: #exclusive
-      message: "only `exitChecks` can wait for something; an entry check is a command, `run`"
+      message: "`issue` and `commits` look at what the agent has done, so write them in `exitChecks`; an entry check is a command, `run`"
 
   /// Each is a command, or after those what to wait for at the pull request.
   class checkExitChecks: node :: SpecNode -> List(ValidationError) =>
@@ -144,9 +149,13 @@ Object subclass: BeamtalkExtension
           ifFalse: [
             (PullRequestCheck isWaitIn: i)
               ifTrue: [PullRequestCheck checkWait: i]
-              ifFalse: [ExitCheck checkEntry: i]
+              ifFalse: [self checkExitCheck: i]
           ]
       ]
+
+  class checkExitCheck: i :: SpecNode -> List(ValidationError) =>
+    (IssueCheck isIn: i) ifTrue: [^IssueCheck check: i]
+    (CommitsCheck isIn: i) ifTrue: [CommitsCheck check: i] ifFalse: [ExitCheck checkEntry: i]
 
   /// Those of a verdict, which only the older form has.
   class checkVerdictChecks: node :: SpecNode -> List(ValidationError) =>
@@ -161,24 +170,37 @@ Object subclass: BeamtalkExtension
   class checkExitChecks: node :: SpecNode by: block -> List(ValidationError) =>
     each := node list: block min: 1
     each isEmpty ifFalse: [^each]
+    own := (self checkOnlyOne: IssueCheck in: node) ++ (self checkOnlyOne: CommitsCheck in: node)
     waits := node items select: [:i | self isWait: i]
     late := node items drop: node items size - waits size
     early := (node items take: node items size - waits size) select: [:i | self isWait: i]
     early isEmpty ifFalse: [
-      ^early flatMap: [:i |
+      misplaced := early flatMap: [:i |
         name := (PullRequestCheck isOlderIn: i)
           ifTrue: ["pullRequest: green"]
           ifFalse: [PullRequestCheck waitKey]
         i fail: #exclusive message: "`{name}` has to come after all commands"
       ]
+      ^misplaced ++ own
     ]
     older := late select: [:i | PullRequestCheck isOlderIn: i]
     (older isNotEmpty and: [late size > 1]) ifTrue: [
-      ^older first
+      ^(older first
         fail: #exclusive
         message: "`pullRequest: green` has to be the only entry that waits"
+      ) ++ own
     ]
-    PullRequestCheck checkTogether: late
+    own ++ (PullRequestCheck checkTogether: late)
+
+  /// `kind` is the class of a check that a list can have once.
+  class checkOnlyOne: kind in: node :: SpecNode -> List(ValidationError) =>
+    found := node items select: [:i | kind isIn: i]
+    (found drop: 1) flatMap: [:i |
+      i
+        fail: kind key
+        rule: #exclusive
+        message: "there can be one entry with `{kind key}`; put all that it asks for into that"
+    ]
 
   /// The plugins that the factory in `n` declares.
   class pluginsIn: n :: SpecNode -> List(PluginSpec) =>
@@ -301,7 +323,7 @@ Object subclass: BeamtalkExtension
       checks -> checks items
     ]
 
-  /// The commands among the `exitChecks` of the stage in `n`, in the order of the file. If its
+  /// Those of the `exitChecks` of the stage that wait for nothing, in the order of the file. If its
   /// ways have results, the verdicts have the checks instead.
   class exitChecksIn: n :: SpecNode -> List(ExitCheck) =>
     (WayResults isIn: n) ifTrue: [#()] ifFalse: [self commandsIn: n]
@@ -310,7 +332,7 @@ Object subclass: BeamtalkExtension
   class pullRequestCheckIn: n :: SpecNode -> PullRequestCheck | Nil =>
     (WayResults isIn: n) ifTrue: [nil] ifFalse: [self pullRequestWaitIn: n]
 
-  /// The commands in the file, whoever gets them.
+  /// The commands in the file and the checks that the runtime makes itself, whoever gets them.
   class commandsIn: n :: SpecNode -> List(ExitCheck) =>
     (self exitCheckNodesIn: n) reject: [:i | self isWait: i] |> collect: [:i | ExitCheck from: i]
 

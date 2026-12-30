@@ -10,6 +10,9 @@
 /// for the only one. `timeoutMs` is nil if the file gives no `timeout`, or only the command; what
 /// holds then is up to the runtime, and so is whether the command may run at all.
 ///
+/// An entry of `exitChecks` can also be one that the runtime makes itself, without a command. Then
+/// `issue` or `commits` has it, `run` is its key, and `isCommand` is false.
+///
 /// ## Examples
 /// ```beamtalk
 /// ExitCheck msIn: "60m"    // => 3600000
@@ -19,6 +22,18 @@ Value subclass: ExitCheck
   field: run :: String = ""
   field: in :: String | Nil = nil
   field: timeoutMs :: Integer | Nil = nil
+  field: issue :: IssueCheck | Nil = nil
+  field: commits :: CommitsCheck | Nil = nil
+
+  /// A command.
+  class run: run :: String in: place :: String | Nil timeoutMs: ms :: Integer | Nil -> ExitCheck =>
+    ExitCheck new: #{#run => run, #in => place, #timeoutMs => ms}
+
+  class issue: check :: IssueCheck -> ExitCheck =>
+    ExitCheck new: #{#run => IssueCheck key, #issue => check}
+
+  class commits: check :: CommitsCheck -> ExitCheck =>
+    ExitCheck new: #{#run => CommitsCheck key, #commits => check}
 
   class fields -> List(String) => #("run", "in", "timeout")
 
@@ -40,7 +55,9 @@ Value subclass: ExitCheck
   class checkEntry: node :: SpecNode -> List(ValidationError) =>
     node isText ifTrue: [^self checkRun: node]
     (SpecNode isMapping: node value) ifFalse: [
-      ^node fail: #type message: "must be a command, or a mapping with `run` or `waitFor`"
+      ^node
+        fail: #type
+        message: "must be a command, or a mapping with `run`, `waitFor`, `issue` or `commits`"
     ]
     ((node has: "run") and: [node has: "otherwise"]) ifFalse: [^self check: node]
     node
@@ -79,9 +96,13 @@ Value subclass: ExitCheck
     (text take: text size - 1) asInteger * unit
 
   class from: n :: SpecNode -> ExitCheck =>
+    (IssueCheck isIn: n) ifTrue: [^self issue: (IssueCheck from: n)]
+    (CommitsCheck isIn: n) ifTrue: [^self commits: (CommitsCheck from: n)]
     n isText ifTrue: [^ExitCheck run: n value in: nil timeoutMs: nil]
     given := n get: "timeout"
     ExitCheck
       run: (n get: "run")
       in: (n get: "in")
       timeoutMs: (given isNil ifTrue: [nil] ifFalse: [self msIn: given])
+
+  isCommand -> Boolean => self.issue isNil and: [self.commits isNil]

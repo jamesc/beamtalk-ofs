@@ -350,6 +350,25 @@ number has to be 1, as the host of the pull request counts its own approvals. Fo
 `approvals`, `approvals` is nil, although it is always asked too. **A runtime that doesn't know the field goes on without
 the approval of a stage.** It does ask at a gate.
 
+**The issue and the commits.** Two entries of `exitChecks` are no commands. The runtime makes these checks itself:
+
+```yaml
+x-willow:
+  exitChecks:
+    - issue:                      # at least one of the three
+        labels: [type, size]      # exactly one label for each name
+        priority: set
+        assignee: set
+    - commits: issue-number       # or `conventional`, or both in a list
+```
+
+With `conventional`, `types: [feat, fix]` and `scopes: [parser]` beside `commits` say which ones are allowed. Each of
+the two checks can stand once in a list, among the commands and before a `waitFor`. `Stage exitChecks`, or `checks` of a
+verdict, has them as `ExitCheck` values in the order of the file, with `isCommand` false and an `IssueCheck` in `issue`
+or a `CommitsCheck` in `commits`. Which labels a name stands for, and how a title has to look, is up to the runtime.
+`entryChecks` and the older form of a result can't have them. **An `ofs` from before these refuses them** as unknown
+fields.
+
 **After the merge** a stage can wait for the pipeline of the default branch:
 
 ```yaml

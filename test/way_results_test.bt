@@ -277,7 +277,7 @@ TestCase subclass: WayResultsTest
       change: entry
       to: "          - 7"
       gives: "{at}:type"
-      saying: "`run` or `waitFor`"
+      saying: "`run`, `waitFor`, `issue` or `commits`"
     self
       change: entry
       to: "          - \{run: just x, otherwise: verify}"
