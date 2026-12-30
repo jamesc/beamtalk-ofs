@@ -329,6 +329,21 @@ TestCase subclass: WayResultsTest
       gives: "{at}[2].updateBranch:exclusive"
       saying: "one is enough"
 
+  /// Each is told by the name that it is written with.
+  testAnEntryThatWaitsStandsAfterTheCommands =>
+    at := "code.X.exitChecks"
+    entry := "          - just docs"
+    self
+      change: entry
+      to: "          - pullRequest: green\n          - just docs"
+      gives: "{at}[1]:exclusive"
+      saying: "`pullRequest: green` has to come after all commands"
+    self
+      change: entry
+      to: "          - waitFor: review\n          - just docs"
+      gives: "{at}[1]:exclusive"
+      saying: "`waitFor` has to come after all commands"
+
   /// The command after a merge that the runtime made itself.
   testTheCommandForAnUpdatedBranch =>
     at := "code.X.exitChecks[1].updateBranch"
