@@ -165,7 +165,12 @@ Object subclass: BeamtalkExtension
     late := node items drop: node items size - waits size
     early := (node items take: node items size - waits size) select: [:i | self isWait: i]
     early isEmpty ifFalse: [
-      ^early flatMap: [:i | i fail: #exclusive message: "`waitFor` has to come after all commands"]
+      ^early flatMap: [:i |
+        name := (PullRequestCheck isOlderIn: i)
+          ifTrue: ["pullRequest: green"]
+          ifFalse: [PullRequestCheck waitKey]
+        i fail: #exclusive message: "`{name}` has to come after all commands"
+      ]
     ]
     older := late select: [:i | PullRequestCheck isOlderIn: i]
     (older isNotEmpty and: [late size > 1]) ifTrue: [
