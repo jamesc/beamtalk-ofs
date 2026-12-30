@@ -199,6 +199,14 @@ TestCase subclass: ApprovalsTest
       gives: "ship.gates.merge.X.answers:exclusive"
       saying: "Write `buttons`"
 
+  testNothingIsLeftToUpdateAfterTheMerge =>
+    self
+      in: "beamtalk"
+      change: "waitFor: main-pipeline"
+      to: "waitFor: main-pipeline\n                updateBranch: just build"
+      gives: "ship.stages.main.X.exitChecks[0].updateBranch:exclusive"
+      saying: "after the merge"
+
   testWaitingForTheMainBranch =>
     self
       assert: (self in: "beamtalk" change: "waitFor: main-pipeline" to: "waitFor: [main-pipeline]")

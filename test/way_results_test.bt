@@ -79,11 +79,20 @@ TestCase subclass: WayResultsTest
   testAMergeWhileAStageWithoutAResultWaits =>
     text := (self textOf: "pair-newer")
       replaceAll: "          - just ci\n      to:"
-      with: "          - \{waitFor: [review, pipeline], otherwise: code}\n      to:"
+      with: "          - \{waitFor: [review, pipeline], otherwise: code, updateBranch: just build}\n      to:"
     ship := (self resolve: text) unwrap stage: "ship"
-    self assert: ship pullRequestCheck whenMerged equals: "end"
-    self assert: ship pullRequestCheck otherwise equals: "code"
-    self assert: ship pullRequestCheck waitFor equals: #("pipeline", "review")
+    self
+      assert: ship pullRequestCheck whenMerged
+      equals: "end"
+    self
+      assert: ship pullRequestCheck otherwise
+      equals: "code"
+    self
+      assert: ship pullRequestCheck waitFor
+      equals: #("pipeline", "review")
+    self
+      assert: ship pullRequestCheck updateBranch
+      equals: (ExitCheck run: "just build" in: nil timeoutMs: nil)
 
   /// What comes from a person's answer has nothing left to check.
   testTheChecksHoldForWhatTheAgentSaysOnly =>
@@ -263,6 +272,33 @@ TestCase subclass: WayResultsTest
       to: "          - waitFor: pipeline"
       gives: "code.X.entryChecks[0]:exclusive"
       saying: "an entry check is a command"
+
+  /// The command after a merge that the runtime made itself.
+  testTheCommandForAnUpdatedBranch =>
+    at := "code.X.exitChecks[1].updateBranch"
+    entry := "          - just docs"
+    with := [:more | "          - \{waitFor: pipeline, {more}}"]
+    self
+      change: entry
+      to: (with value: "updateBranch: just build")
+      gives: "{at}:required"
+      saying: "needs `otherwise`"
+    back := [:more | with value: "otherwise: verify, updateBranch: {more}"]
+    self
+      change: entry
+      to: (back value: "'a && b'")
+      gives: "{at}:format"
+      saying: "plain words"
+    self
+      change: entry
+      to: (back value: "\{in: beamtalk}")
+      gives: "{at}.run:required"
+      saying: "missing"
+    self
+      change: entry
+      to: (back value: "\{run: just build, in: nowhere}")
+      gives: "{at}.in:unknown_reference"
+      saying: "no repository"
 
   testTheWaysOfAStageFitTogether =>
     look := "triage.stages.look"
