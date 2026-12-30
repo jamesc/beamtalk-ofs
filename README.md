@@ -327,7 +327,10 @@ stages:
   review is up to the runtime.
 - `draft: true` on a stage says that the pull request which it opens is a draft until the runtime marks it ready. `Stage isDraft` has it.
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
-  `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
+  `foremanAlsoChecks` or `answersPoints`. If its ways have results, its `exitChecks` can only wait for the pull request, with `waitFor`:
+  a way to the stage in `otherwise` starts here and not at a stage inside. Commands stand at the stages inside.
+- `answersPoints: true` beside `checkAs: findings` says that the agent answers each point of the task: whether it is met, and how that
+  shows. `Stage answersPoints` has it. What the points are, and what an answer has to have, is up to the runtime.
 
 #### Conditions and skipped stages
 
@@ -360,6 +363,19 @@ that for stages inside another one with the same worker. What an agent may do st
 - It is for a stage whose worker isn't that of the scope around it. If the stage has stages, those of its own worker are in the session.
 - All workers of one session have the same harness.
 - A stage with `checkAs: findings` can't have one, nor can one inside a stage with the same word.
+
+#### What runs which tests
+
+```yaml
+# at the top of factory.yaml
+x-willow:
+  tests:
+    - {files: ["test/**"], run: just test}    # the command of a check in the blueprint
+    - {files: ["e2e/**"], job: e2e}           # a job in the pipeline of the pull request
+```
+
+`Factory tests` has a `TestRun` for each. With it a runtime can say which tests a change touched and nothing ran. That the command and the job
+exist is for the runtime to check. The patterns are those of `changes` in `onlyIf`.
 
 **Approvals.** A stage, or one of its gates, can say how many different people have to say yes before the task goes on:
 

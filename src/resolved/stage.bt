@@ -42,4 +42,6 @@ Value subclass: Stage
   field: mainPipelineCheck :: MainPipelineCheck | Nil = nil
   field: approvals :: Integer | Nil = nil
   field: isDraft :: Boolean = false
+  /// Whether the stage's agent says of each point of the task whether it is met.
+  field: answersPoints :: Boolean = false
   field: session :: String | Nil = nil

@@ -55,7 +55,8 @@ Object subclass: FactoryResolver
       #scorers => d scorers collect: [:s | self scorer: s in: ctx],
       #suites => d suites,
       #tasks => d tasks,
-      #tokens => f tokens
+      #tokens => f tokens,
+      #tests => f tests
     }
 
   class internal worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>
@@ -193,6 +194,7 @@ Object subclass: FactoryResolver
       #mainPipelineCheck => s mainPipelineCheck,
       #approvals => s approvals,
       #isDraft => s isDraft,
+      #answersPoints => s answersPoints,
       #session => s session
     }
 

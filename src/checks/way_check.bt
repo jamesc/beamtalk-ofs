@@ -17,7 +17,8 @@ internal Object subclass: WayCheck
       SpecNode
         repeatsIn: (self nodes: "asSoonAs" in: ways)
         message: "another way of this stage has this already",
-      self checkFindings: stage
+      self checkFindings: stage,
+      self checkPoints: stage
     ) flatten
 
   /// The nodes under `key` on those of `ways` that have it.
@@ -40,7 +41,8 @@ internal Object subclass: WayCheck
     ]
 
   /// The keys of a stage that are about its results.
-  class resultKeys -> List(String) => #("checkAs", "foremanAlsoChecks")
+  class resultKeys -> List(String) =>
+    #("checkAs", "foremanAlsoChecks", "answersPoints")
 
   /// What only the stage of a worker has, and what needs results.
   class checkKind: stage :: SpecNode -> List(ValidationError) =>
@@ -53,12 +55,7 @@ internal Object subclass: WayCheck
           message: "a stage with stages takes over the result of its last one; write this there"
       ]
       (WayResults isIn: stage) ifFalse: [^own]
-      checks := self
-        refuse: "exitChecks"
-        in: stage
-        as: #exclusive
-        message: "a stage with stages takes over the result of its last one; write the checks there"
-      ^own ++ checks ++ (self checkInner: stage)
+      ^own ++ (self checkWaits: stage) ++ (self checkInner: stage)
     ]
     (WayResults isIn: stage) ifFalse: [
       ^self resultKeys flatMap: [:key |
@@ -75,6 +72,16 @@ internal Object subclass: WayCheck
       in: stage
       as: #exclusive
       message: "a stage with a `result` needs `checkAs` beside its `exitChecks`: {StageResult checkKinds join: ", "}"
+
+  /// The commands are for the stage whose agent has done the work. The pull request is that of the
+  /// whole stage, and only from here a way leads to the stage that mends it.
+  class checkWaits: stage :: SpecNode -> List(ValidationError) =>
+    (BeamtalkExtension exitCheckNodesIn: stage) reject: [:i | PullRequestCheck isIn: i]
+      |> flatMap: [:i |
+        i
+          fail: #exclusive
+          message: "a stage with stages takes over the result of its last one, so its `exitChecks` can only wait for the pull request, with `waitFor`. Write this one at a stage inside"
+      ]
 
   class checkWay: way :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
     ext := BeamtalkExtension nodeIn: way
@@ -183,6 +190,17 @@ internal Object subclass: WayCheck
     checkAs
       fail: #required
       message: "needs two ways without `onlyAfter`: one with `returnsFindings: true` for mistakes that have to be fixed, and one without it for when there are none"
+
+  /// A point that is not met is a mistake that has to be fixed, so there has to be a way for those.
+  class checkPoints: stage :: SpecNode -> List(ValidationError) =>
+    (WayResults isIn: stage) ifFalse: [^#()]
+    (WayResults valueOf: "checkAs" in: stage) =:= "findings" ifTrue: [^#()]
+    (stage has: "stages") ifTrue: [^#()]
+    self
+      refuse: "answersPoints"
+      in: stage
+      as: #exclusive
+      message: "needs `checkAs: findings` on the stage: a point that is not met goes back as a mistake"
 
   /// What a stage inside can end with leads somewhere here, and nothing else does, apart from
   /// what comes from an answer at a gate of this stage.

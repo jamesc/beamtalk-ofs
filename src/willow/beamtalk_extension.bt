@@ -39,6 +39,7 @@ Object subclass: BeamtalkExtension
     place match: [
       #stage ->
         #{
+          "answersPoints" => [:v | v boolean],
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
           "approvals" => [:v | self checkApprovals: v],
           "draft" => [:v | v boolean],
@@ -71,7 +72,11 @@ Object subclass: BeamtalkExtension
           "updateIssue" => [:v | v oneOf: WayResults issueUpdates]
         };
       #factory ->
-        #{"plugins" => [:v | PluginSpec checkMap: v], "tokens" => [:v | v positiveInteger]};
+        #{
+          "plugins" => [:v | PluginSpec checkMap: v],
+          TestRun key => [:v | v list: [:i | TestRun check: i] min: 1],
+          "tokens" => [:v | v positiveInteger]
+        };
       #worker ->
         #{
           "needs" => [:v | v list: [:i | MachineNeed check: i] min: 1],
@@ -219,6 +224,13 @@ Object subclass: BeamtalkExtension
       plugins -> plugins items
     ]
 
+  /// What runs which tests of the factory in `n`, empty if it doesn't say.
+  class testsIn: n :: SpecNode -> List(TestRun) =>
+    (self child: TestRun key in: n) match: [
+      nil -> #();
+      tests -> tests items collect: [:i | TestRun from: i]
+    ]
+
   /// How many tokens a task of the factory in `n` may use at most, or nil if it doesn't say.
   class tokensIn: n :: SpecNode -> Integer | Nil =>
     (self child: "tokens" in: n) match: [
@@ -289,6 +301,13 @@ Object subclass: BeamtalkExtension
   /// Whether the pull request that the stage in `n` opens is a draft at first.
   class draftIn: n :: SpecNode -> Boolean =>
     (self child: "draft" in: n) match: [
+      nil -> false;
+      wanted -> wanted value =:= true
+    ]
+
+  /// Whether the agent of the stage in `n` says of each point of the task whether it is met.
+  class answersPointsIn: n :: SpecNode -> Boolean =>
+    (self child: "answersPoints" in: n) match: [
       nil -> false;
       wanted -> wanted value =:= true
     ]

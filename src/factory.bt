@@ -31,6 +31,8 @@ Value subclass: Factory
   /// How many tokens a task may use at most, or nil if the factory doesn't say; see
   /// `BeamtalkExtension`. What counts as a token is up to the runtime.
   field: tokens :: Integer | Nil = nil
+  /// What runs which tests, empty if the factory doesn't say.
+  field: tests :: List(TestRun) = #()
 
   /// The worker with a name, or nil.
   worker: name :: String -> Worker | Nil =>
