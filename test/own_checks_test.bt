@@ -1,0 +1,89 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// The entries of `exitChecks` that are no commands: `issue` and `commits`.
+TestCase subclass: OwnChecksTest
+
+  /// The smallest definition with these checks at its stage.
+  textWith: checks =>
+    (WillowFactory textOf: "smallest")
+      replaceAll: "exitChecks: [just test]"
+      with: "exitChecks: [{checks}]"
+
+  checks: checks =>
+    ((WillowFactory resolve: (self textWith: checks)) unwrap blueprint stage: "work") exitChecks
+
+  /// Each error as its last field and its rule.
+  errors: checks =>
+    (WillowFactory errorsIn: (self textWith: checks)) collect: [:e |
+      field := e field replaceAll: "blueprint.stages.work.x-willow." with: ""
+      "{field}:{e rule asString}"
+    ]
+
+  testTheyKeepTheirPlaceAmongTheCommands =>
+    all := self checks: "just test, \{issue: \{labels: [type, size], priority: set}}, \{commits: issue-number}, just lint"
+    self
+      assert: all
+      equals: #(
+        ExitCheck run: "just test" in: nil timeoutMs: nil,
+        ExitCheck issue: (IssueCheck labels: #("type", "size") priority: true assignee: false),
+        ExitCheck commits: (CommitsCheck rules: #("issue-number") types: nil scopes: nil),
+        ExitCheck run: "just lint" in: nil timeoutMs: nil
+      )
+    self
+      assert: (all collect: [:c | c isCommand])
+      equals: #(true, false, false, true)
+
+  testBothRulesForCommits =>
+    #(check) := self
+      checks: "\{commits: [issue-number, conventional], types: [feat, fix], scopes: [parser]}"
+    self
+      assert: check commits
+      equals: (CommitsCheck
+        rules: #("conventional", "issue-number")
+        types: #("feat", "fix")
+        scopes: #("parser")
+      )
+
+  testAResultHasThemToo =>
+    text := (WillowFactory textOf: "pair-newer")
+      replaceAll: "\{waitFor: [pipeline, review, no-conflict], otherwise: code, timeout: 72h}"
+      with: "\{issue: \{assignee: set}}"
+    stages := (WillowFactory resolve: text) unwrap blueprint allStages
+    found := stages flatMap: [:s |
+      s result isNil
+        ifTrue: [#()]
+        ifFalse: [s result verdicts flatMap: [:v | v checks select: [:c | c issue notNil]]]
+    ]
+    self assert: found isNotEmpty
+    self assert: found first issue assignee
+
+  testMistakesAreNamed =>
+    #(
+      #("\{issue: \{}}", "exitChecks[0].issue:required"),
+      #("\{issue: labels}", "exitChecks[0].issue:type"),
+      #("\{issue: \{labels: []}}", "exitChecks[0].issue.labels:range"),
+      #("\{issue: \{priority: high}}", "exitChecks[0].issue.priority:enum"),
+      #("\{issue: \{status: set}}", "exitChecks[0].issue.status:unknown_field"),
+      #("\{issue: \{priority: set}, timeout: 5m}", "exitChecks[0].timeout:unknown_field"),
+      #("\{commits: angular}", "exitChecks[0].commits:enum"),
+      #("\{commits: [issue-number, angular]}", "exitChecks[0].commits[1]:enum"),
+      #("\{commits: issue-number, types: [feat]}", "exitChecks[0].types:exclusive"),
+      #("\{commits: conventional, types: ['a b']}", "exitChecks[0].types[0]:format"),
+      #("\{commits: conventional}, \{commits: issue-number}", "exitChecks[1].commits:exclusive"),
+      #("\{issue: \{priority: set}}, \{issue: \{assignee: set}}", "exitChecks[1].issue:exclusive")
+    )
+      do: [:each |
+        #(checks, error) := each
+        self assert: (self errors: checks) equals: #(error)
+      ]
+
+  testOnlyExitChecksHaveThem =>
+    #("\{issue: \{priority: set}}", "\{commits: conventional}") do: [:entry |
+      text := (WillowFactory textOf: "smallest")
+        replaceAll: "exitChecks: [just test]"
+        with: "entryChecks: [{entry}]"
+      errors := WillowFactory errorsIn: text
+      self assert: errors size equals: 1
+      self assert: (errors first message includesSubstring: "write them in `exitChecks`")
+    ]

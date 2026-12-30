@@ -277,6 +277,9 @@ TestCase subclass: StageResultTest
     self
       assert: (of value: "\{pullRequest: green}, \{run: just ci}")
       equals: #("T.R.verdicts.a.checks[0]:exclusive")
+    // Only `exitChecks` can have the checks that the runtime makes itself.
+    self deny: (of value: "\{issue: \{priority: set}}") isEmpty
+    self deny: (of value: "\{commits: issue-number}") isEmpty
     // A stage of the runtime's own gives nothing that could be checked.
     self
       assert: (self
