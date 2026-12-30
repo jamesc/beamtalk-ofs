@@ -1,0 +1,57 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// IssueCheck — an entry of a stage's `exitChecks` that looks at the issue of the task, written
+/// `issue: {labels: [type, size], priority: set, assignee: set}`.
+///
+/// The issue has to have exactly one label for each name in `labels`, and a priority and an
+/// assignee if these are true. Which labels a name stands for depends on the issue tracker, so that
+/// is up to the runtime.
+Value subclass: IssueCheck
+  field: labels :: List(String) = #()
+  field: priority :: Boolean = false
+  field: assignee :: Boolean = false
+
+  class key -> String => "issue"
+
+  class fields -> List(String) => #("labels", "priority", "assignee")
+
+  class isIn: node :: SpecNode -> Boolean =>
+    (SpecNode isMapping: node value) and: [node has: self key]
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    #(
+      node allow: #(self key),
+      node
+        at: self key
+        check: [:v |
+          v mapping: [:n |
+            n isEmptyMapping
+              ifTrue: [
+                n
+                  fail: #required
+                  message: "needs at least one of `labels`, `priority` and `assignee`"
+              ]
+              ifFalse: [self checkFields: n]
+          ]
+        ]
+    ) flatten
+
+  class checkFields: n :: SpecNode -> List(ValidationError) =>
+    #(
+      n allow: self fields,
+      n at: "labels" check: [:v | v uniqueList: [:i | i nonBlank] min: 1],
+      n at: "priority" check: [:v | v oneOf: #("set")],
+      n at: "assignee" check: [:v | v oneOf: #("set")]
+    ) flatten
+
+  /// The one in an entry.
+  class from: node :: SpecNode -> IssueCheck =>
+    n := node child: self key
+    IssueCheck
+      labels: ((n has: "labels")
+        ifTrue: [(n child: "labels") items collect: [:i | i value]]
+        ifFalse: [#()]
+      )
+      priority: (n has: "priority")
+      assignee: (n has: "assignee")

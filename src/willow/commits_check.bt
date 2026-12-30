@@ -1,0 +1,62 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// CommitsCheck — an entry of a stage's `exitChecks` that looks at the titles of the task's
+/// commits, written `commits: issue-number`, `commits: conventional` or both in a list.
+///
+/// `rules` has them in the order of `known`. `types` and `scopes` are those that `conventional`
+/// allows; nil if the file doesn't say. How a title has to look then is up to the runtime.
+Value subclass: CommitsCheck
+  field: rules :: List(String) = #()
+  field: types :: List(String) | Nil = nil
+  field: scopes :: List(String) | Nil = nil
+
+  class key -> String => "commits"
+
+  class known -> List(String) => #("conventional", "issue-number")
+
+  class isIn: node :: SpecNode -> Boolean =>
+    (SpecNode isMapping: node value) and: [node has: self key]
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    why := "is only for `commits: conventional`"
+    #(
+      node allow: #(self key, "types", "scopes"),
+      node at: self key check: [:v | self checkRules: v],
+      (self isConventional: node)
+        ifTrue: [#()]
+        ifFalse: [node forbid: #("types", "scopes") because: why],
+      node at: "types" check: [:v | self checkWords: v],
+      node at: "scopes" check: [:v | self checkWords: v]
+    ) flatten
+
+  class checkRules: v :: SpecNode -> List(ValidationError) =>
+    (v value isKindOf: List)
+      ifTrue: [v uniqueList: [:i | i oneOf: self known] min: 1]
+      ifFalse: [v oneOf: self known]
+
+  /// A type or a scope is one word.
+  class checkWords: v :: SpecNode -> List(ValidationError) =>
+    v
+      uniqueList: [:i |
+        i
+          matching: [:s | s matchesRegex: "^[A-Za-z0-9][A-Za-z0-9_./-]*\\z"]
+          form: "one word of letters, digits, `-`, `_`, `.` and `/`"
+      ]
+      min: 1
+
+  class isConventional: node :: SpecNode -> Boolean =>
+    (self rulesIn: node) includes: "conventional"
+
+  class rulesIn: node :: SpecNode -> List =>
+    (node get: self key) match: [
+      l :: List -> l;
+      one -> #(one)
+    ]
+
+  class from: node :: SpecNode -> CommitsCheck =>
+    given := self rulesIn: node
+    CommitsCheck
+      rules: (self known select: [:r | given includes: r])
+      types: (node get: "types")
+      scopes: (node get: "scopes")
