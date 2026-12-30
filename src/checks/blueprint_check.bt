@@ -130,19 +130,22 @@ internal Object subclass: BlueprintCheck
                   message: "must be a stage in this stage's own 'to'; if it isn't there, add a way to it"
               ]
           ]
-        merged ++ back
-          ++ (n
-            at: "in"
-            check: [:v |
-              (names includes: v value)
-                ifTrue: [#()]
-                ifFalse: [
-                  v
-                    fail: #unknown_reference
-                    message: "factory.yaml has no repository with this name"
-                ]
-            ]
-          )
+        update := n
+          at: "updateBranch"
+          check: [:v | v isText ifTrue: [#()] ifFalse: [self checkPlace: v in: names]]
+        ((merged ++ back) ++ (self checkPlace: n in: names)) ++ update
+      ]
+
+  /// The repository of a command in `n` is one of `names`.
+  class checkPlace: n :: SpecNode in: names :: List(String) -> List(ValidationError) =>
+    n
+      at: "in"
+      check: [:v |
+        (names includes: v value)
+          ifTrue: [#()]
+          ifFalse: [
+            v fail: #unknown_reference message: "factory.yaml has no repository with this name"
+          ]
       ]
 
   class checkPromptFile: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>

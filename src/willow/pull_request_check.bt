@@ -16,6 +16,9 @@
 /// `whenMerged` is the stage to go to if somebody merges it meanwhile, or nil. In the file that is
 /// the way with `asSoonAs: merged`, or in the older form a field of the check of a verdict.
 ///
+/// `updateBranch` is the command with which the runtime checks a merge that it made itself, since
+/// the target branch has moved on, or nil: then it makes none.
+///
 /// A stage has at most one, and it comes last: whatever else has to pass can change what
 /// is pushed.
 Value subclass: PullRequestCheck
@@ -23,6 +26,7 @@ Value subclass: PullRequestCheck
   field: timeoutMs :: Integer | Nil = nil
   field: whenMerged :: String | Nil = nil
   field: waitFor :: List(String) = #("pipeline", "review", "no-conflict")
+  field: updateBranch :: ExitCheck | Nil = nil
 
   /// One for all of `conditions`.
   class otherwise: back :: String | Nil
@@ -62,13 +66,35 @@ Value subclass: PullRequestCheck
       node
         forbid: #("whenMerged")
         because: "write `x-willow: \{asSoonAs: merged}` on the way in `to`",
-      node allow: #("waitFor", "otherwise", "timeout", "run", "in", "whenMerged"),
+      node allow: #("waitFor", "otherwise", "timeout", "updateBranch", "run", "in", "whenMerged"),
       node at: self waitKey check: [:v | self checkConditions: v],
       node at: "otherwise" check: [:v | v nonBlank],
       node
         at: "timeout"
-        check: [:v | ExitCheck checkTimeout: v longest: self longestMs text: "720h"]
+        check: [:v | ExitCheck checkTimeout: v longest: self longestMs text: "720h"],
+      self checkUpdate: node
     ) flatten
+
+  /// The command is written as in `exitChecks`. If it fails, or the branches are in conflict, the
+  /// work has to go to a stage that can fix that.
+  class checkUpdate: node :: SpecNode -> List(ValidationError) =>
+    (node has: "updateBranch") ifFalse: [^#()]
+    (MainPipelineCheck isIn: node) ifTrue: [
+      ^node forbid: #("updateBranch") because: "after the merge there is no branch left to update"
+    ]
+    lacks := (node has: "otherwise")
+      ifTrue: [#()]
+      ifFalse: [
+        node
+          fail: "updateBranch"
+          rule: #required
+          message: "needs `otherwise`, the stage to go to if the command fails or the branches are in conflict"
+      ]
+    lacks
+      ++ (node
+        at: "updateBranch"
+        check: [:v | v isText ifTrue: [ExitCheck checkRun: v] ifFalse: [ExitCheck check: v]]
+      )
 
   /// One condition or a list of them. That of the main branch comes after the merge and the others
   /// before it, so they are never in one list.
@@ -104,5 +130,8 @@ Value subclass: PullRequestCheck
         nil -> self conditions;
         one :: String -> #(one);
         _ -> self conditions select: [:c | waits includes: c]
-      ]
+      ],
+      #updateBranch => (n has: "updateBranch")
+        ifTrue: [ExitCheck from: (n child: "updateBranch")]
+        ifFalse: [nil]
     }

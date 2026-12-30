@@ -282,6 +282,7 @@ stages:
         - waitFor: [pipeline, review, no-conflict]    # or one of them
           otherwise: build                    # one of the stage's `to`; may be left out
           timeout: 72h                        # at most 720h; may be left out
+          updateBranch: just build            # needs `otherwise`; may be left out
     to:
       - stage: ship
         when: There is no mistake.
@@ -313,6 +314,9 @@ stages:
   mistakes that have to be fixed, and another one doesn't.
 - `exitChecks` hold for each result without `onlyAfter`, and stand in the `checks` and `pullRequestCheck` of its verdict. If no
   way has a `result`, `Stage exitChecks` and `Stage pullRequestCheck` have them. `PullRequestCheck waitFor` has the conditions.
+- `updateBranch` lets the runtime merge the target branch into the branch of the pull request itself, if that has no conflict.
+  It is the command that has to pass after that, written as in `exitChecks`. `PullRequestCheck updateBranch` has it as an
+  `ExitCheck`, or nil.
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
   `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
 
