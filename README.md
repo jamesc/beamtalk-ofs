@@ -427,7 +427,8 @@ stages:
   build:
     x-willow:
       exitChecks:
-        - run: just ci-changed
+        - name: Changed parts    # what people read in place of the command; may be left out
+          run: just ci-changed
           in: beamtalk    # the name of a repository in factory.yaml; may be left out
           timeout: 60m    # 90s, 60m or 2h, at most 24h; may be left out
 ```
@@ -439,6 +440,10 @@ on the workers' `requiredRepos`. No shell runs them, so `run` is plain
 words with one space between them. Whether a command may run is not for `ofs` to say, nor for
 the definition: beamtalk-willow asks the operator's permissions. **A runtime that doesn't know
 the field leaves the stage without the check.**
+
+A `name` is one line of plain text of at most 60 characters. An entry of `entryChecks`, the command in `updateBranch` and those of a
+verdict can have one too. Two checks of a stage can't have the same one, unless they are the same command in the same repository, before
+the work and after it. `ExitCheck name` has it, or nil. **An `ofs` from before it refuses it** as an unknown field.
 
 The last entry of `exitChecks` can wait for the pull request of the task instead:
 

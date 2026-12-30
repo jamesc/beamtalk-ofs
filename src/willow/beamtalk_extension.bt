@@ -91,7 +91,36 @@ Object subclass: BeamtalkExtension
       rules := self rulesAt: place
       (self checkKeys: n at: place)
         ++ (rules keys sort flatMap: [:name | n at: name check: (rules at: name)])
+        ++ (place =:= #stage ifTrue: [self checkNamesIn: n] ifFalse: [#()])
     ]
+
+  /// Those of the checks in `n`, the field of a stage. A list that isn't well-formed has an error
+  /// already.
+  class checkNamesIn: n :: SpecNode -> List(ValidationError) =>
+    listIn := [:at :key |
+      (SpecNode isMapping: at value) and: [(at has: key) and: [(at get: key) isKindOf: List]]
+    ]
+    exits := (listIn value: n value: "exitChecks")
+      ifTrue: [(n child: "exitChecks") items]
+      ifFalse: [#()]
+    entries := (listIn value: n value: "entryChecks")
+      ifTrue: [(n child: "entryChecks") items]
+      ifFalse: [#()]
+    updates := exits select: [:i | (SpecNode isMapping: i value) and: [i has: "updateBranch"]]
+      |> collect: [:i | i child: "updateBranch"]
+    result := (n has: StageResult key) ifTrue: [n child: StageResult key] ifFalse: [nil]
+    hasVerdicts := result notNil and: [
+      (SpecNode isMapping: result value)
+        and: [(result has: "verdicts") and: [SpecNode isMapping: (result get: "verdicts")]]
+    ]
+    verdicts := hasVerdicts
+      ifFalse: [#()]
+      ifTrue: [
+        (result child: "verdicts") entriesInFileOrder
+          select: [:e | listIn value: e last value: "checks"]
+          |> collect: [:e | (e last child: "checks") items]
+      ]
+    ExitCheck checkNamesIn: #(entries, exits) ++ (updates collect: [:u | #(u)]) ++ verdicts
 
   /// Every key is one of `place`. The error for another says what to write, if that is known.
   class checkKeys: n :: SpecNode at: place :: Symbol -> List(ValidationError) =>
