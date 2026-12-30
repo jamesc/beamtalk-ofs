@@ -45,6 +45,7 @@ Object subclass: BeamtalkExtension
           "checkAs" => [:v | v oneOf: StageResult checkKinds],
           "foremanAlsoChecks" => [:v | v nonBlank],
           "exitChecks" => [:v | self checkExitChecks: v],
+          "session" => [:v | self checkSession: v],
           IssueWrite key => [:v | IssueWrite check: v],
           StageResult key => [:v | StageResult check: v]
         };
@@ -60,9 +61,11 @@ Object subclass: BeamtalkExtension
         #{
           "asSoonAs" => [:v | v oneOf: WayResults signals],
           "onlyAfter" => [:v | WayResults checkNames: v],
+          WayCondition key => [:v | WayCondition check: v],
           "result" => [:v |
             v nonBlank isEmpty ifTrue: [StageResult checkName: v value at: v] ifFalse: [v nonBlank]
           ],
+          "skips" => [:v | v nonBlank],
           "startTask" => [:v | v nonBlank],
           "returnsFindings" => [:v | v boolean],
           "updateIssue" => [:v | v oneOf: WayResults issueUpdates]
@@ -269,6 +272,18 @@ Object subclass: BeamtalkExtension
     (self child: "approvals" in: n) match: [
       nil -> nil;
       count -> count value truncated
+    ]
+
+  class checkSession: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:s | s matchesRegex: "^[a-z][a-z0-9-]\{0,39}\\z"]
+      form: "a word of at most 40 lower-case letters, digits and `-`, a letter first"
+
+  /// The word that the stage in `n` shares with all others of its conversation, or nil.
+  class sessionIn: n :: SpecNode -> String | Nil =>
+    (self child: "session" in: n) match: [
+      nil -> nil;
+      word -> word value
     ]
 
   /// Whether the pull request that the stage in `n` opens is a draft at first.

@@ -19,6 +19,8 @@ internal Object subclass: BlueprintCheck
       scopes flatMap: [:s | (self stagesOf: s) flatMap: [:t | self checkStage: t in: ctx]],
       self checkNames: scopes,
       self checkContainment: scopes root: root,
+      scopes flatMap: [:s | self checkConditions: s],
+      SessionCheck check: scopes in: ctx,
       self checkIssueWrites: (scopes flatMap: [:s | (s child: "stages") entries]),
       scopes flatMap: [:s | self checkGraph: s]
     ) flatten
@@ -63,6 +65,13 @@ internal Object subclass: BlueprintCheck
     mixed isEmpty ifFalse: [^mixed]
     (ResultCheck check: stage repositories: (self repositoriesIn: ctx)) ++ (WayCheck check: stage)
       ++ (ApprovalCheck check: stage)
+
+  class checkConditions: scope :: SpecNode -> List(ValidationError) =>
+    names := (scope child: "stages") value keys
+    (scope child: "stages") entries flatMap: [:entry |
+      #[name, stage] := entry
+      ConditionCheck check: stage named: name among: names
+    ]
 
   /// The names in the stage's own `to`.
   class waysOf: stage :: SpecNode -> List(String) =>

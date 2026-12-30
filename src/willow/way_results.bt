@@ -6,8 +6,9 @@
 ///
 /// Each way can have a `result`, the word with which a stage's agent chooses it, or `asSoonAs`,
 /// what the runtime has to see to take it by itself. A stage has a `StageResult` from this if at
-/// least one of its ways has a `result`. Its gates with `when` are then among the verdicts,
-/// after the ways, as asking there is also a way to end the work.
+/// least one of its ways has a `result`. Ways with the same one are one verdict, see
+/// `StageVerdict`. Its gates with `when` are then among the verdicts, after the ways, as asking
+/// there is also a way to end the work.
 ///
 /// This is the newer of two forms. `StageForm` tells them apart.
 internal Object subclass: WayResults
@@ -26,6 +27,13 @@ internal Object subclass: WayResults
 
   class resultsOf: stage :: SpecNode -> List(SpecNode) =>
     (self waysOf: stage) select: [:w | (BeamtalkExtension child: "result" in: w) notNil]
+
+  /// The ways with results, those with the same one together, in the order of the file.
+  class groupsOf: stage :: SpecNode -> List(List(SpecNode)) =>
+    ways := self resultsOf: stage
+    // `unique` would sort them.
+    names := (ways collect: [:w | self valueOf: "result" in: w]) withoutDuplicatesBy: [:name | name]
+    names collect: [:name | ways select: [:w | (self valueOf: "result" in: w) =:= name]]
 
   class isIn: stage :: SpecNode -> Boolean => (self resultsOf: stage) isNotEmpty
 
@@ -59,7 +67,10 @@ internal Object subclass: WayResults
     (stage child: "gates") entriesInFileOrder select: [:e | e last has: "when"]
 
   class from: stage :: SpecNode -> StageResult =>
-    ways := (self resultsOf: stage) collect: [:w | self verdictFrom: w of: stage]
+    ways := (self groupsOf: stage) collect: [:g |
+      each := g collect: [:w | self verdictFrom: w of: stage]
+      each last withConditional: (each take: each size - 1)
+    ]
     asked := (self questionsOf: stage) collect: [:entry |
       #[name, gate] := entry
       StageVerdict new: #{#name => name, #gate => name, #when => gate get: "when"}
@@ -85,7 +96,12 @@ internal Object subclass: WayResults
         ifFalse: [nil],
       #returnsFindings => (self valueOf: "returnsFindings" in: way) =:= true,
       #updateIssue => self valueOf: "updateIssue" in: way,
-      #startTask => self valueOf: "startTask" in: way
+      #startTask => self valueOf: "startTask" in: way,
+      #onlyIf => (BeamtalkExtension child: WayCondition key in: way) match: [
+        nil -> nil;
+        n -> WayCondition from: n
+      ],
+      #skips => self valueOf: "skips" in: way
     }
 
   class valueOf: key :: String in: n :: SpecNode -> Dynamic =>

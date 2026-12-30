@@ -67,7 +67,9 @@ internal Object subclass: ResultCheck
     names := outer collect: [:e | e first]
     inner := self verdictsInside: stage
     known := inner collect: [:v | v name]
-    leaving := inner select: [:v | v stage =:= "end"] |> collect: [:v | v name]
+    leaving := inner
+      select: [:v | v stage =:= "end" or: [v conditional anySatisfy: [:c | c stage =:= "end"]]]
+      |> collect: [:v | v name]
     unknown := outer flatMap: [:e |
       (known includes: e first)
         ifTrue: [#()]

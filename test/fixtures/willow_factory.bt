@@ -8,14 +8,17 @@ Object subclass: WillowFactory
   class textOf: name :: String -> String =>
     (File readAll: "test/fixtures/x-willow/{name}.yaml") unwrap
 
-  class resolve: text :: String =>
+  class resolve: text :: String => self resolve: text with: #{}
+
+  /// `own` has the frontmatter of some workers, by name.
+  class resolve: text :: String with: own :: Dictionary =>
     workers := #(
       "triager", "planner", "coder", "reviewer", "publisher", "clerk", "watcher", "writer",
       "proofreader", "gitlab-coder"
     )
     files := workers
       inject: #{"factory.yaml" => text, "workers/foreman/worker.md" => "workerRole: foreman"}
-      into: [:acc :w | acc at: "workers/{w}/worker.md" put: "\{}"]
+      into: [:acc :w | acc at: "workers/{w}/worker.md" put: (own at: w ifAbsent: ["\{}"])]
     FactoryResolver
       resolve: (FactoryTree new: #{
         #root => ".",

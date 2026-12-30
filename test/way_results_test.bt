@@ -206,7 +206,7 @@ TestCase subclass: WayResultsTest
       change: way
       to: "\{result: dropped, only: same}"
       gives: "triage.stages.look.to[1].X.only:unknown_field"
-      saying: "possible here: asSoonAs, onlyAfter, result"
+      saying: "possible here: asSoonAs, onlyAfter, onlyIf, result"
     self
       change: "checkAs: commits"
       to: "gives: commits"

@@ -15,6 +15,12 @@
 /// `status-and-labels`, `close-as-duplicate`, `add-comment` or nil.
 /// `startTask` is the text of a new task that the runtime starts then, or nil.
 ///
+/// Several ways can have the same result. The verdict is the last of them, which has no condition,
+/// and `conditional` are the others, each as a verdict of its own with its `onlyIf`, in the order
+/// of the file: the runtime takes the first of them whose condition holds. So whoever doesn't know
+/// `conditional` takes the way that is always open. `skips` is the stage that the way leaves out,
+/// or nil.
+///
 /// What follows is for the older form; for the other see `WayResults`.
 /// In the file it is a mapping, or only where it leads: `stage:build`, `gate:decide` or `end`.
 Value subclass: StageVerdict
@@ -29,6 +35,9 @@ Value subclass: StageVerdict
   field: returnsFindings :: Boolean = false
   field: updateIssue :: String | Nil = nil
   field: startTask :: String | Nil = nil
+  field: onlyIf :: WayCondition | Nil = nil
+  field: skips :: String | Nil = nil
+  field: conditional :: List(StageVerdict) = #()
 
   class check: node :: SpecNode -> List(ValidationError) =>
     node isText ifTrue: [^self checkTarget: node]

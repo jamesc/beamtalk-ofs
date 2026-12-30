@@ -1,0 +1,101 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// SessionCheck — the rules for `session` on the stages of a blueprint.
+///
+/// Stages with the same word are one conversation. It is for those who carry a task out. Whoever
+/// checks it, the foreman or a stage with `checkAs: findings`, begins anew each time.
+internal Object subclass: SessionCheck
+
+  class check: scopes :: List(SpecNode) in: ctx :: CheckContext -> List(ValidationError) =>
+    each := scopes flatMap: [:scope | (BlueprintCheck stagesOf: scope) collect: [:s | #[scope, s]]]
+      |> select: [:pair | (self nodeIn: pair last) notNil]
+    wrong := each flatMap: [:pair |
+      #[scope, stage] := pair
+      self checkStage: stage in: scope
+    ]
+    wrong isEmpty ifFalse: [^wrong]
+    (self checkNested: scopes) ++ (self checkPrograms: (each collect: [:pair | pair last]) in: ctx)
+
+  class nodeIn: stage :: SpecNode -> SpecNode | Nil =>
+    BeamtalkExtension child: "session" in: stage
+
+  class checkStage: stage :: SpecNode in: scope :: SpecNode -> List(ValidationError) =>
+    n := self nodeIn: stage
+    n isNil ifTrue: [^#()]
+    worker := stage get: "worker"
+    worker =:= (scope get: "worker") ifTrue: [
+      ^n
+        fail: #exclusive
+        message: "this stage has the worker of the one around it and runs in its session. Write it there; the foreman's own stages can't have one"
+    ]
+    (self findingsOf: worker in: stage) ifTrue: [
+      ^n
+        fail: #exclusive
+        message: "a stage with `checkAs: findings` looks at the work of others, so it begins anew each time"
+    ]
+    #()
+
+  /// A stage inside another one works while that isn't over, so the two can't be one conversation.
+  class checkNested: scopes :: List(SpecNode) -> List(ValidationError) =>
+    scopes flatMap: [:scope |
+      (self nodeIn: scope) match: [
+        nil -> #();
+        outer -> (BlueprintCheck scopesIn: scope) addFirst: scope
+          |> flatMap: [:s | BlueprintCheck stagesOf: s]
+          |> flatMap: [:s |
+            n := self nodeIn: s
+            (n notNil and: [n value =:= outer value])
+              ifTrue: [
+                n
+                  fail: #exclusive
+                  message: "the stage around this one has the same `session` and isn't over yet; take another word"
+              ]
+              ifFalse: [#()]
+          ]
+      ]
+    ]
+
+  /// Whether `worker` looks for mistakes in `stage`, or in one inside it that runs in its session.
+  class findingsOf: worker :: String in: stage :: SpecNode -> Boolean =>
+    checkAs := BeamtalkExtension child: "checkAs" in: stage
+    (checkAs notNil and: [checkAs value =:= "findings"]) ifTrue: [^true]
+    result := BeamtalkExtension resultNodeIn: stage
+    (result notNil and: [(result get: "gives") =:= "findings"]) ifTrue: [^true]
+    (stage has: "stages") ifFalse: [^false]
+    (BlueprintCheck stagesOf: stage)
+      anySatisfy: [:s | (s get: "worker") =:= worker and: [self findingsOf: worker in: s]]
+
+  /// A conversation belongs to the program that had it, so all workers of one use the same.
+  class checkPrograms: stages :: List(SpecNode) in: ctx :: CheckContext -> List(ValidationError) =>
+    first :: Dictionary := #{}
+    errors :: List(ValidationError) := #()
+    stages do: [:s |
+      n := self nodeIn: s
+      program := self programOf: (s get: "worker") in: ctx
+      (n isNil or: [program isNil]) ifFalse: [
+        known := first at: n value ifAbsent: [nil]
+        known isNil
+          ifTrue: [first := first at: n value put: program]
+          ifFalse: [
+            known =:= program ifFalse: [
+              errors := errors
+                ++ (n
+                  fail: #exclusive
+                  message: "a stage with the same `session` has a worker with the harness `{known}`, and this one has `{program}`. A session can't change the program"
+                )
+            ]
+          ]
+      ]
+    ]
+    errors
+
+  /// The harness of a worker, or nil if it isn't known. A `model` alone stands for the default one.
+  class programOf: name :: String in: ctx :: CheckContext -> String | Nil =>
+    (ctx worker: name) match: [
+      nil -> nil;
+      w -> (ctx settingsOf: w) harness match: [
+        nil -> "default";
+        h -> h type
+      ]
+    ]

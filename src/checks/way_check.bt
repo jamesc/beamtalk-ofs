@@ -140,25 +140,24 @@ internal Object subclass: WayCheck
         ]
       ]
 
-  /// The results of a stage and its questions are what its agent can say, so each name is there
-  /// once.
+  /// The results of a stage and its questions are what its agent can say, so a question has a name
+  /// of its own. `ConditionCheck` has the rules for ways with the same result.
   class checkNamesOf: stage :: SpecNode -> List(ValidationError) =>
     (WayResults isIn: stage) ifFalse: [^#()]
     results := self nodes: "result" in: (WayResults waysOf: stage)
     names := results collect: [:n | n value]
-    (SpecNode repeatsIn: results message: "another way of this stage has this name already")
-      ++ ((WayResults questionsOf: stage) flatMap: [:entry |
-        #[name, gate] := entry
-        same := (names includes: name)
-          ifTrue: [
-            gate
-              fail: #duplicate
-              message: "a way of this stage has a `result` with the same name; an agent couldn't tell them apart"
-          ]
-          ifFalse: [#()]
-        (StageResult checkName: name at: gate) ++ same
-      ]
-      )
+    ((WayResults questionsOf: stage) flatMap: [:entry |
+      #[name, gate] := entry
+      same := (names includes: name)
+        ifTrue: [
+          gate
+            fail: #duplicate
+            message: "a way of this stage has a `result` with the same name; an agent couldn't tell them apart"
+        ]
+        ifFalse: [#()]
+      (StageResult checkName: name at: gate) ++ same
+    ]
+    )
 
   /// The runtime holds the results against the findings, so it has to know which one has them.
   class checkFindings: stage :: SpecNode -> List(ValidationError) =>
@@ -194,7 +193,9 @@ internal Object subclass: WayCheck
     names := outer collect: [:n | n value]
     inner := ResultCheck verdictsInside: stage
     known := inner collect: [:v | v name]
-    leaving := inner select: [:v | v stage =:= "end"] |> collect: [:v | v name]
+    leaving := inner
+      select: [:v | v stage =:= "end" or: [v conditional anySatisfy: [:c | c stage =:= "end"]]]
+      |> collect: [:v | v name]
     unknown := outer reject: [:n | known includes: n value]
       |> flatMap: [:n |
         n fail: #unknown_reference message: "no stage inside this one has a result with this name"

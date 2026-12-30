@@ -6,7 +6,7 @@
 /// A leaf has `prompt` (its text) or `promptFile` (a path from the factory root); a nested scope
 /// has `scope`. Exactly one of the three is set. `gates` is in the order of the file, which is the
 /// order they run in. `entryChecks`, `exitChecks`, `pullRequestCheck`, `issueWrite`, `result`,
-/// `asSoonAs`, `mainPipelineCheck`, `approvals` and `isDraft` are from `x-willow`, see
+/// `asSoonAs`, `mainPipelineCheck`, `approvals`, `isDraft` and `session` are from `x-willow`, see
 /// `BeamtalkExtension`.
 Value subclass: StageSpec
   field: name :: String = ""
@@ -29,6 +29,7 @@ Value subclass: StageSpec
   field: mainPipelineCheck :: MainPipelineCheck | Nil = nil
   field: approvals :: Integer | Nil = nil
   field: isDraft :: Boolean = false
+  field: session :: String | Nil = nil
 
   class fields -> List(String) =>
     #(
@@ -110,7 +111,8 @@ Value subclass: StageSpec
       #asSoonAs => WayResults asSoonAsIn: n,
       #mainPipelineCheck => BeamtalkExtension mainPipelineCheckIn: n,
       #approvals => BeamtalkExtension approvalsIn: n,
-      #isDraft => BeamtalkExtension draftIn: n
+      #isDraft => BeamtalkExtension draftIn: n,
+      #session => BeamtalkExtension sessionIn: n
     }
 
   /// A way of the stage that a merge opens is also open while one of its gates is.
