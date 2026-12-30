@@ -191,7 +191,8 @@ Object subclass: FactoryResolver
       #result => s result,
       #asSoonAs => s asSoonAs,
       #mainPipelineCheck => s mainPipelineCheck,
-      #approvals => s approvals
+      #approvals => s approvals,
+      #isDraft => s isDraft
     }
 
   /// The text of the prompt file `file`. `CheckContext prompts` has the reason

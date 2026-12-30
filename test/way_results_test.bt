@@ -94,6 +94,47 @@ TestCase subclass: WayResultsTest
       assert: ship pullRequestCheck updateBranch
       equals: (ExitCheck run: "just build" in: nil timeoutMs: nil)
 
+  testEachEntryThatWaitsHasAStep =>
+    text := (self textOf: "pair-newer")
+      replaceAll: "          - just ci\n      to:"
+      with: "          - \{waitFor: [no-conflict, pipeline], updateBranch: just build, otherwise: code}\n          - \{waitFor: review, timeout: 30m}\n          - waitFor: [host-rules, host-approvals]\n      to:"
+    check := ((self resolve: text) unwrap stage: "ship") pullRequestCheck
+    self
+      assert: check waitFor
+      equals: PullRequestCheck all
+    self
+      assert: check whenMerged
+      equals: "end"
+    self
+      assert: check otherwise
+      equals: "code"
+    self
+      assert: check updateBranch run
+      equals: "just build"
+    self
+      assert: check timeoutMs
+      equals: nil
+    self
+      assert: (check steps collect: [:s | #[s waitFor, s otherwise, s timeoutMs]])
+      equals: #(
+        #[#("pipeline", "no-conflict"), "code", nil],
+        #[#("review"), nil, 1800000],
+        #[#("host-approvals", "host-rules"), nil, nil]
+      )
+
+  testAStageWhosePullRequestIsADraft =>
+    text := self textOf: "pair-newer"
+    more := text
+      replaceAll: "            checkAs: task"
+      with: "            checkAs: task\n            draft: true"
+    self deny: ((self resolve: text) unwrap stage: "look") isDraft
+    self assert: ((self resolve: more) unwrap stage: "look") isDraft
+    self
+      change: "            checkAs: task"
+      to: "            checkAs: task\n            draft: maybe"
+      gives: "triage.stages.look.X.draft:type"
+      saying: "true or false"
+
   /// What comes from a person's answer has nothing left to check.
   testTheChecksHoldForWhatTheAgentSaysOnly =>
     text := (self textOf: "pair-newer")
@@ -246,7 +287,7 @@ TestCase subclass: WayResultsTest
       change: entry
       to: "          - waitFor: [pipeline, green]"
       gives: "{at}.waitFor[1]:enum"
-      saying: "pipeline, review, no-conflict"
+      saying: "pipeline, review, no-conflict, host-approvals, host-rules"
     self
       change: entry
       to: "          - \{waitFor: pipeline, run: just x}"
@@ -266,12 +307,27 @@ TestCase subclass: WayResultsTest
       change: entry
       to: "          - waitFor: pipeline\n          - just docs"
       gives: "{at}:exclusive"
-      saying: "has to be the last"
+      saying: "after all commands"
     self
       change: "          - just build"
       to: "          - waitFor: pipeline"
       gives: "code.X.entryChecks[0]:exclusive"
       saying: "an entry check is a command"
+
+  testEntriesThatWaitOneAfterTheOther =>
+    at := "code.X.exitChecks"
+    entry := "          - just docs"
+    first := "          - \{waitFor: [pipeline, no-conflict], otherwise: verify, updateBranch: just build}\n"
+    self
+      change: entry
+      to: "{first}          - waitFor: [review, no-conflict]"
+      gives: "{at}[2].waitFor:exclusive"
+      saying: "`no-conflict` is in an entry before"
+    self
+      change: entry
+      to: "{first}          - \{waitFor: review, otherwise: verify, updateBranch: just x}"
+      gives: "{at}[2].updateBranch:exclusive"
+      saying: "one is enough"
 
   /// The command after a merge that the runtime made itself.
   testTheCommandForAnUpdatedBranch =>

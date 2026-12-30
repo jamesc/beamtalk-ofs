@@ -19,6 +19,8 @@
 /// `mainPipelineCheck` waits for the pipeline of the default branch after the merge, or is nil.
 /// `approvals` is how many different people have to say yes before the stage is left, or nil if
 /// the stage doesn't say. A gate can have it instead.
+/// `isDraft` says that the pull request which the stage opens is a draft until the runtime marks it
+/// ready.
 /// `issueWrite` is what the stage writes to the issue of the task, if it does.
 Value subclass: Stage
   field: name :: String = ""
@@ -40,3 +42,4 @@ Value subclass: Stage
   field: asSoonAs :: Dictionary(String, String) = #{}
   field: mainPipelineCheck :: MainPipelineCheck | Nil = nil
   field: approvals :: Integer | Nil = nil
+  field: isDraft :: Boolean = false

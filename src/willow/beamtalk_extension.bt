@@ -41,6 +41,7 @@ Object subclass: BeamtalkExtension
         #{
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
           "approvals" => [:v | self checkApprovals: v],
+          "draft" => [:v | v boolean],
           "checkAs" => [:v | v oneOf: StageResult checkKinds],
           "foremanAlsoChecks" => [:v | v nonBlank],
           "exitChecks" => [:v | self checkExitChecks: v],
@@ -133,7 +134,7 @@ Object subclass: BeamtalkExtension
       fail: #exclusive
       message: "only `exitChecks` can wait for something; an entry check is a command, `run`"
 
-  /// Each is a command, or as the last one what to wait for at the pull request.
+  /// Each is a command, or after those what to wait for at the pull request.
   class checkExitChecks: node :: SpecNode -> List(ValidationError) =>
     self
       checkExitChecks: node
@@ -160,10 +161,19 @@ Object subclass: BeamtalkExtension
   class checkExitChecks: node :: SpecNode by: block -> List(ValidationError) =>
     each := node list: block min: 1
     each isEmpty ifFalse: [^each]
-    early := (node items take: node items size - 1) select: [:i | self isWait: i]
-    early flatMap: [:i |
-      i fail: #exclusive message: "`waitFor` has to be the last entry, and the only one of its kind"
+    waits := node items select: [:i | self isWait: i]
+    late := node items drop: node items size - waits size
+    early := (node items take: node items size - waits size) select: [:i | self isWait: i]
+    early isEmpty ifFalse: [
+      ^early flatMap: [:i | i fail: #exclusive message: "`waitFor` has to come after all commands"]
     ]
+    older := late select: [:i | PullRequestCheck isOlderIn: i]
+    (older isNotEmpty and: [late size > 1]) ifTrue: [
+      ^older first
+        fail: #exclusive
+        message: "`pullRequest: green` has to be the only entry that waits"
+    ]
+    PullRequestCheck checkTogether: late
 
   /// The plugins that the factory in `n` declares.
   class pluginsIn: n :: SpecNode -> List(PluginSpec) =>
@@ -232,6 +242,13 @@ Object subclass: BeamtalkExtension
     (self child: "approvals" in: n) match: [
       nil -> nil;
       count -> count value truncated
+    ]
+
+  /// Whether the pull request that the stage in `n` opens is a draft at first.
+  class draftIn: n :: SpecNode -> Boolean =>
+    (self child: "draft" in: n) match: [
+      nil -> false;
+      wanted -> wanted value =:= true
     ]
 
   /// What alone counts as an approval at the gate in `n`, or nil.
@@ -305,7 +322,7 @@ Object subclass: BeamtalkExtension
   class pullRequestWaitIn: n :: SpecNode -> PullRequestCheck | Nil =>
     found := (self exitCheckNodesIn: n) select: [:i | PullRequestCheck isIn: i]
     found isEmpty ifTrue: [^nil]
-    check := PullRequestCheck from: found first
+    check := PullRequestCheck fromAll: found
     merged := (WayResults asSoonAsIn: n) at: "merged" ifAbsent: [nil]
     merged isNil ifTrue: [check] ifFalse: [check withWhenMerged: merged]
 
