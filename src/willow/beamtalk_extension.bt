@@ -41,6 +41,7 @@ Object subclass: BeamtalkExtension
         #{
           "entryChecks" => [:v | v list: [:i | self checkEntryCheck: i] min: 1],
           "approvals" => [:v | self checkApprovals: v],
+          "draft" => [:v | v boolean],
           "checkAs" => [:v | v oneOf: StageResult checkKinds],
           "foremanAlsoChecks" => [:v | v nonBlank],
           "exitChecks" => [:v | self checkExitChecks: v],
@@ -138,7 +139,7 @@ Object subclass: BeamtalkExtension
       fail: #exclusive
       message: "`issue` and `commits` look at what the agent has done, so write them in `exitChecks`; an entry check is a command, `run`"
 
-  /// Each is a command, or as the last one what to wait for at the pull request.
+  /// Each is a command, or after those what to wait for at the pull request.
   class checkExitChecks: node :: SpecNode -> List(ValidationError) =>
     self
       checkExitChecks: node
@@ -169,11 +170,27 @@ Object subclass: BeamtalkExtension
   class checkExitChecks: node :: SpecNode by: block -> List(ValidationError) =>
     each := node list: block min: 1
     each isEmpty ifFalse: [^each]
-    early := (node items take: node items size - 1) select: [:i | self isWait: i]
-    waits := early flatMap: [:i |
-      i fail: #exclusive message: "`waitFor` has to be the last entry, and the only one of its kind"
+    own := (self checkOnlyOne: IssueCheck in: node) ++ (self checkOnlyOne: CommitsCheck in: node)
+    waits := node items select: [:i | self isWait: i]
+    late := node items drop: node items size - waits size
+    early := (node items take: node items size - waits size) select: [:i | self isWait: i]
+    early isEmpty ifFalse: [
+      misplaced := early flatMap: [:i |
+        name := (PullRequestCheck isOlderIn: i)
+          ifTrue: ["pullRequest: green"]
+          ifFalse: [PullRequestCheck waitKey]
+        i fail: #exclusive message: "`{name}` has to come after all commands"
+      ]
+      ^misplaced ++ own
     ]
-    waits ++ (self checkOnlyOne: IssueCheck in: node) ++ (self checkOnlyOne: CommitsCheck in: node)
+    older := late select: [:i | PullRequestCheck isOlderIn: i]
+    (older isNotEmpty and: [late size > 1]) ifTrue: [
+      ^(older first
+        fail: #exclusive
+        message: "`pullRequest: green` has to be the only entry that waits"
+      ) ++ own
+    ]
+    own ++ (PullRequestCheck checkTogether: late)
 
   /// `kind` is the class of a check that a list can have once.
   class checkOnlyOne: kind in: node :: SpecNode -> List(ValidationError) =>
@@ -254,6 +271,13 @@ Object subclass: BeamtalkExtension
       count -> count value truncated
     ]
 
+  /// Whether the pull request that the stage in `n` opens is a draft at first.
+  class draftIn: n :: SpecNode -> Boolean =>
+    (self child: "draft" in: n) match: [
+      nil -> false;
+      wanted -> wanted value =:= true
+    ]
+
   /// What alone counts as an approval at the gate in `n`, or nil.
   class yesIsIn: n :: SpecNode -> String | Nil =>
     (self child: "yesIs" in: n) match: [
@@ -325,7 +349,7 @@ Object subclass: BeamtalkExtension
   class pullRequestWaitIn: n :: SpecNode -> PullRequestCheck | Nil =>
     found := (self exitCheckNodesIn: n) select: [:i | PullRequestCheck isIn: i]
     found isEmpty ifTrue: [^nil]
-    check := PullRequestCheck from: found first
+    check := PullRequestCheck fromAll: found
     merged := (WayResults asSoonAsIn: n) at: "merged" ifAbsent: [nil]
     merged isNil ifTrue: [check] ifFalse: [check withWhenMerged: merged]
 

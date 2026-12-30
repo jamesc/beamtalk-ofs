@@ -5,8 +5,13 @@
 /// request of the task is green, written `waitFor: [pipeline, review, no-conflict]`, or
 /// `pullRequest: green` in the older form.
 ///
-/// `waitFor` are the conditions, in the order of `conditions`. If it has only some of them, the
+/// `waitFor` are the conditions, in the order of `all`. If it has only some of them, the
 /// others don't matter.
+///
+/// A stage can have several entries, each with its own `otherwise` and `timeout`. They count in the
+/// order of the file: a later one is looked at once those before it are right. `steps` has one for
+/// each then, and this one all their conditions, the first `otherwise` and `updateBranch` that
+/// there is, and no `timeout`. With one entry `steps` is empty.
 ///
 /// `otherwise` is the stage to go to if it isn't, one of those in the stage's own
 /// `to`, or nil: then the scope's worker chooses. `timeoutMs` is how long to wait, or nil
@@ -19,14 +24,14 @@
 /// `updateBranch` is the command with which the runtime checks a merge that it made itself, since
 /// the target branch has moved on, or nil: then it makes none.
 ///
-/// A stage has at most one, and it comes last: whatever else has to pass can change what
-/// is pushed.
+/// They come last in `exitChecks`: whatever else has to pass can change what is pushed.
 Value subclass: PullRequestCheck
   field: otherwise :: String | Nil = nil
   field: timeoutMs :: Integer | Nil = nil
   field: whenMerged :: String | Nil = nil
   field: waitFor :: List(String) = #("pipeline", "review", "no-conflict")
   field: updateBranch :: ExitCheck | Nil = nil
+  field: steps :: List(PullRequestCheck) = #()
 
   /// One for all of `conditions`.
   class otherwise: back :: String | Nil
@@ -38,7 +43,13 @@ Value subclass: PullRequestCheck
 
   class waitKey -> String => "waitFor"
 
+  /// Those that make a pull request green.
   class conditions -> List(String) => #("pipeline", "review", "no-conflict")
+
+  /// `host-approvals` are those that the code host wants before a merge, and `host-rules` whatever
+  /// else it wants that none of the others is about.
+  class all -> List(String) =>
+    self conditions ++ #("host-approvals", "host-rules")
 
   class fields -> List(String) => #("pullRequest", "otherwise", "timeout")
 
@@ -100,7 +111,7 @@ Value subclass: PullRequestCheck
   /// before it, so they are never in one list.
   class checkConditions: node :: SpecNode -> List(ValidationError) =>
     after := MainPipelineCheck condition
-    all := self conditions add: after
+    all := self all add: after
     (node value isKindOf: List) ifFalse: [^node oneOf: all]
     each := node uniqueList: [:i | i oneOf: all] min: 1
     (each isEmpty and: [node value size > 1 and: [node value includes: after]]) ifFalse: [^each]
@@ -129,9 +140,65 @@ Value subclass: PullRequestCheck
       #waitFor => waits match: [
         nil -> self conditions;
         one :: String -> #(one);
-        _ -> self conditions select: [:c | waits includes: c]
+        _ -> self all select: [:c | waits includes: c]
       ],
       #updateBranch => (n has: "updateBranch")
         ifTrue: [ExitCheck from: (n child: "updateBranch")]
         ifFalse: [nil]
     }
+
+  /// The one for `nodes`, the entries of a stage that wait for something at the pull request.
+  class fromAll: nodes :: List(SpecNode) -> PullRequestCheck =>
+    steps := nodes collect: [:n | self from: n]
+    steps size =:= 1 ifTrue: [^steps first]
+    waits := steps flatMap: [:s :: PullRequestCheck | s waitFor]
+    backs := steps collect: [:s :: PullRequestCheck | s otherwise] |> reject: [:o | o isNil]
+    updates := steps collect: [:s :: PullRequestCheck | s updateBranch] |> reject: [:u | u isNil]
+    PullRequestCheck new: #{
+      #otherwise => backs isEmpty ifTrue: [nil] ifFalse: [backs first],
+      #waitFor => self all select: [:c | waits includes: c],
+      #updateBranch => updates isEmpty ifTrue: [nil] ifFalse: [updates first],
+      #steps => steps
+    }
+
+  /// The rules for several of them in one stage, each of which is valid.
+  class checkTogether: nodes :: List(SpecNode) -> List(ValidationError) =>
+    nodes size < 2 ifTrue: [^#()]
+    after := nodes select: [:n | MainPipelineCheck isIn: n]
+    after isEmpty ifFalse: [
+      ^after flatMap: [:n |
+        n
+          fail: self waitKey
+          rule: #exclusive
+          message: "`{MainPipelineCheck condition}` is after the merge and the others are before it, so write it in a stage of its own"
+      ]
+    ]
+    (self checkTwice: nodes) ++ (self checkUpdates: nodes)
+
+  class checkTwice: nodes :: List(SpecNode) -> List(ValidationError) =>
+    seen :: List(String) := #()
+    errors :: List(ValidationError) := #()
+    nodes do: [:n |
+      (self from: n) waitFor do: [:c |
+        (seen includes: c)
+          ifTrue: [
+            errors := errors
+              ++ (n
+                fail: self waitKey
+                rule: #exclusive
+                message: "`{c}` is in an entry before this one; write it in one of them"
+              )
+          ]
+          ifFalse: [seen := seen add: c]
+      ]
+    ]
+    errors
+
+  class checkUpdates: nodes :: List(SpecNode) -> List(ValidationError) =>
+    with := nodes select: [:n | n has: "updateBranch"]
+    (with drop: 1) flatMap: [:n |
+      n
+        fail: "updateBranch"
+        rule: #exclusive
+        message: "an entry before this one has it; one is enough for the stage"
+    ]

@@ -222,8 +222,8 @@ TestCase subclass: ApprovalsTest
       in: "beamtalk"
       change: "              - waitFor: main-pipeline"
       to: "              - waitFor: review\n              - waitFor: main-pipeline"
-      gives: "{at}[0]:exclusive"
-      saying: "has to be the last"
+      gives: "{at}[1].waitFor:exclusive"
+      saying: "a stage of its own"
     self
       in: "beamtalk"
       change: "waitFor: main-pipeline"

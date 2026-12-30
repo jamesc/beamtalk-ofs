@@ -279,7 +279,7 @@ stages:
       entryChecks: [just build]               # a command; the same as `run: just build`
       exitChecks:
         - {run: just lint, timeout: 5m}
-        - waitFor: [pipeline, review, no-conflict]    # or one of them
+        - waitFor: [pipeline, review, no-conflict]    # or some of them
           otherwise: build                    # one of the stage's `to`; may be left out
           timeout: 72h                        # at most 720h; may be left out
           updateBranch: just build            # needs `otherwise`; may be left out
@@ -317,6 +317,11 @@ stages:
 - `updateBranch` lets the runtime merge the target branch into the branch of the pull request itself, if that has no conflict.
   It is the command that has to pass after that, written as in `exitChecks`. `PullRequestCheck updateBranch` has it as an
   `ExitCheck`, or nil.
+- `waitFor` can also have `host-approvals`, those that the code host wants before a merge, and `host-rules`, whatever else it wants.
+  A stage can have several entries with `waitFor` after its commands, each with its own `otherwise` and `timeout`. They count in the
+  order of the file. `PullRequestCheck steps` has one for each, and the check itself the conditions of all,
+  with the first `otherwise` and `updateBranch` that there is.
+- `draft: true` on a stage says that the pull request which it opens is a draft until the runtime marks it ready. `Stage isDraft` has it.
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
   `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
 
