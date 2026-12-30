@@ -8,7 +8,8 @@
 /// `run` is the command, as words with one space between them: no shell reads it, so nothing that
 /// would mean something to one is allowed. `in` is the name of the repository it runs in, or nil
 /// for the only one. `timeoutMs` is nil if the file gives no `timeout`, or only the command; what
-/// holds then is up to the runtime, and so is whether the command may run at all.
+/// holds then is up to the runtime, and so is whether the command may run at all. `name` is what
+/// people call it, or nil; without one they see the command.
 ///
 /// An entry of `exitChecks` can also be one that the runtime makes itself, without a command. Then
 /// `issue` or `commits` has it, `run` is its key, and `isCommand` is false.
@@ -24,6 +25,7 @@ Value subclass: ExitCheck
   field: timeoutMs :: Integer | Nil = nil
   field: issue :: IssueCheck | Nil = nil
   field: commits :: CommitsCheck | Nil = nil
+  field: name :: String | Nil = nil
 
   /// A command.
   class run: run :: String in: place :: String | Nil timeoutMs: ms :: Integer | Nil -> ExitCheck =>
@@ -35,7 +37,10 @@ Value subclass: ExitCheck
   class commits: check :: CommitsCheck -> ExitCheck =>
     ExitCheck new: #{#run => CommitsCheck key, #commits => check}
 
-  class fields -> List(String) => #("run", "in", "timeout")
+  class fields -> List(String) => #("name", "run", "in", "timeout")
+
+  /// How many characters a `name` can have.
+  class longestName -> Integer => 60
 
   /// The longest `timeout`.
   class longestMs -> Integer => 86400000
@@ -45,6 +50,7 @@ Value subclass: ExitCheck
       #(
         n allow: self fields,
         n require: #("run"),
+        n at: "name" check: [:v | self checkName: v],
         n at: "run" check: [:v | self checkRun: v],
         n at: "in" check: [:v | v nonBlank],
         n at: "timeout" check: [:v | self checkTimeout: v longest: self longestMs text: "24h"]
@@ -69,6 +75,46 @@ Value subclass: ExitCheck
     n
       matching: [:text | self isCommand: text]
       form: "a command in plain words with one space between them; no shell runs it, so no quotes, variables or operators such as `&&`"
+
+  /// It stands in sentences, on a phone and in what an agent reads, so it has no line break and no
+  /// sign that Markdown or a page would take for something else.
+  class checkName: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:text | self isName: text]
+      form: "one line of at most {self longestName} characters: letters, digits, spaces and . , : ; ( ) / + & ' # % @ = _ -, with a letter or digit first"
+
+  class isName: text :: String -> Boolean =>
+    form := "^[\\p\{L}\\p\{N}]([\\p\{L}\\p\{M}\\p\{N} .,:;()/+&'#%@=_-]*[\\p\{L}\\p\{M}\\p\{N}.,:;()/+&'#%@=_-])?\\z"
+    text size <= self longestName and: [text matchesRegex: form]
+
+  /// The errors for names that stand twice in `lists`, the lists of checks of one stage. In one
+  /// list each is there once. In two it can only stand for the same command in the same place, as
+  /// that can run before the work and after it.
+  class checkNamesIn: lists :: List(List(SpecNode)) -> List(ValidationError) =>
+    known :: Dictionary(String, Tuple) := #{}
+    lists flatMap: [:nodes :: List(SpecNode) |
+      here :: List(String) := #()
+      nodes flatMap: [:n |
+        name := (SpecNode isMapping: n value) ifTrue: [n get: "name"] ifFalse: [nil]
+        name isNil
+          ifTrue: [#()]
+          ifFalse: [
+            what := {n get: "run", n get: "in"}
+            isOther := (known at: name ifAbsent: [what]) =/= what
+            isTwice := here includes: name
+            here := here add: name
+            known := known at: name put: what
+            (isOther or: [isTwice])
+              ifFalse: [#()]
+              ifTrue: [
+                n
+                  fail: "name"
+                  rule: #uniqueItems
+                  message: "another check of the stage has this name; give each its own"
+              ]
+          ]
+      ]
+    ]
 
   /// A first word with a `=` would set a variable in a shell.
   class isCommand: text :: String -> Boolean =>
@@ -104,5 +150,6 @@ Value subclass: ExitCheck
       run: (n get: "run")
       in: (n get: "in")
       timeoutMs: (given isNil ifTrue: [nil] ifFalse: [self msIn: given])
+      |> withName: (n get: "name")
 
   isCommand -> Boolean => self.issue isNil and: [self.commits isNil]

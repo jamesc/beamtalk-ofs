@@ -150,6 +150,74 @@ TestCase subclass: ExitChecksTest
         self assert: (self errors: "x-willow: \{entryChecks: {each first}}") equals: #(each last)
       ]
 
+  // --- Names ---
+  testACheckCanHaveAName =>
+    named := "\{name: Unit tests, run: just test, in: app}"
+    checks := "entryChecks: [{named}], exitChecks: [{named}, just lint]"
+    made := self resolve: "x-willow: \{{checks}}" build: ""
+    code := (made unwrap blueprint stage: "build") scope stage: "code"
+    self assert: (code entryChecks collect: [:c | c name]) equals: #("Unit tests")
+    self assert: (code exitChecks collect: [:c | c name]) equals: #("Unit tests", nil)
+    self assert: (code exitChecks collect: [:c | c run]) equals: #("just test", "just lint")
+
+  testANameIsOneShortLineOfPlainText =>
+    #("Unit tests", "e2e (Chrome)", "Prüfung: Stil", "Lint & types, 2", "C++")
+      do: [:name | self assert: (self check: "run: a, name: ""{name}""") equals: #()]
+    #(
+      "",
+      " a",
+      "a ",
+      "a\\nb",
+      "`a`",
+      "**a**",
+      "a|b",
+      "<b>a",
+      "[a](b)",
+      "a\\u202Eb",
+      "- a",
+      "a" repeat: 61
+    )
+      do: [:name |
+        self
+          assert: (self check: "run: a, name: ""{name}""")
+          equals: #("X.exitChecks[0].name:format")
+      ]
+    self assert: (self check: "run: a, name: 1") equals: #("X.exitChecks[0].name:type")
+
+  testTwoChecksOfAStageHaveTwoNames =>
+    self
+      assert: (self checks: "\{name: A, run: a}, \{name: B, run: b}, \{name: A, run: a}")
+      equals: #("X.exitChecks[2].name:uniqueItems")
+    // Before the work and after it the same check has the same name.
+    both := [:run :place |
+      entry := "entryChecks: [\{name: A, run: a}]"
+      self errors: "x-willow: \{{entry}, exitChecks: [\{name: A, run: {run}{place}}]}"
+    ]
+    self assert: (both value: "a" value: "") equals: #()
+    self assert: (both value: "b" value: "") equals: #("X.exitChecks[0].name:uniqueItems")
+    self assert: (both value: "a" value: ", in: app") equals: #("X.exitChecks[0].name:uniqueItems")
+
+  testTheCheckOfAMergedBranchHasANameToo =>
+    wait := "waitFor: pipeline, otherwise: end, updateBranch: \{name: A, run: a}"
+    self
+      assert: (self checks: "\{name: A, run: b}, \{{wait}}"
+        |> select: [:e | e endsWith: "uniqueItems"]
+      )
+      equals: #("X.exitChecks[1].updateBranch.name:uniqueItems")
+    node := SpecNode path: "p" field: "" value: #{"name" => "A", "run" => "a"}
+    self assert: (ExitCheck from: node) name equals: "A"
+
+  /// In the older form each verdict has its checks.
+  testTheChecksOfOneResult =>
+    of := [:run |
+      one := "one: \{to: end, checks: [\{name: A, run: a}]}"
+      two := "two: \{to: end, checks: [\{name: A, run: {run}}]}"
+      self errors: "x-willow: \{result: \{gives: text, verdicts: \{{one}, {two}}}}"
+        |> select: [:e | e endsWith: "uniqueItems"]
+    ]
+    self assert: (of value: "a") equals: #()
+    self assert: (of value: "b") equals: #("X.result.verdicts.two.checks[0].name:uniqueItems")
+
   testNothingWaitsForThePullRequestOnEntering =>
     self
       assert: (self errors: "x-willow: \{entryChecks: [\{run: a}, \{pullRequest: green}]}")
