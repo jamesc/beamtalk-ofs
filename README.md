@@ -322,6 +322,9 @@ stages:
   A stage can have several entries with `waitFor` after its commands, each with its own `otherwise` and `timeout`. They count in the
   order of the file. `PullRequestCheck steps` has one for each, and the check itself the conditions of all,
   with the first `otherwise` and `updateBranch` that there is.
+- `from` next to `waitFor: review` names who has to have reviewed: a login, or a list of them, such as `from: [GitLabDuo]`. A bot on
+  GitHub is written with `[bot]`. `PullRequestCheck reviewers` has them, and is empty if the file names nobody. What counts as a
+  review is up to the runtime.
 - `draft: true` on a stage says that the pull request which it opens is a draft until the runtime marks it ready. `Stage isDraft` has it.
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
   `foremanAlsoChecks` or, if its ways have results, `exitChecks`.
