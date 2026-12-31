@@ -437,7 +437,7 @@ Object subclass: BeamtalkExtension
   /// about a result of an agent, and always stands at the stage.
   class mainPipelineCheckIn: n :: SpecNode -> MainPipelineCheck | Nil =>
     found := (self exitCheckNodesIn: n) select: [:i | MainPipelineCheck isIn: i]
-    found isEmpty ifTrue: [nil] ifFalse: [MainPipelineCheck from: found first]
+    found isEmpty ifTrue: [nil] ifFalse: [MainPipelineCheck from: found first of: n]
 
   /// Whether an entry of checks waits for something, and so isn't a command.
   class isWait: node :: SpecNode -> Boolean =>
@@ -446,7 +446,7 @@ Object subclass: BeamtalkExtension
   class pullRequestWaitIn: n :: SpecNode -> PullRequestCheck | Nil =>
     found := (self exitCheckNodesIn: n) select: [:i | PullRequestCheck isIn: i]
     found isEmpty ifTrue: [^nil]
-    check := PullRequestCheck fromAll: found
+    check := (PullRequestCheck fromAll: found) withWaysOf: n
     merged := (WayResults asSoonAsIn: n) at: "merged" ifAbsent: [nil]
     merged isNil ifTrue: [check] ifFalse: [check withWhenMerged: merged]
 

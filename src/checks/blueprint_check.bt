@@ -107,8 +107,12 @@ internal Object subclass: BlueprintCheck
   class checkChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     nodes := (BeamtalkExtension entryCheckNodesIn: stage)
       ++ (BeamtalkExtension exitCheckNodesIn: stage)
-    (self checkNodes: nodes ways: (self waysOf: stage) repositories: (self repositoriesIn: ctx))
-      ++ (nodes flatMap: [:n | self checkLabels: n in: ctx])
+    (self
+      checkNodes: nodes
+      ways: (self waysOf: stage)
+      results: (WayResults backResultsOf: stage)
+      repositories: (self repositoriesIn: ctx)
+    ) ++ (nodes flatMap: [:n | self checkLabels: n in: ctx])
 
   /// If the factory describes groups of labels, the check of the issue names only those.
   class checkLabels: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
@@ -132,9 +136,11 @@ internal Object subclass: BlueprintCheck
   class repositoriesIn: ctx :: CheckContext -> List(String) =>
     ctx factory repositories collect: [:r | r name]
 
-  /// `ways` are those of the stage that has the checks in `nodes`.
+  /// `ways` are those of the stage that has the checks in `nodes`, and `results` those of its
+  /// results that an `otherwise` can name.
   class checkNodes: nodes :: List(SpecNode)
       ways: ways :: List(String)
+      results: results :: List(String)
       repositories: names :: List(String) -> List(ValidationError) =>
     nodes reject: [:n | n isText]
       |> flatMap: [:n |
@@ -152,12 +158,12 @@ internal Object subclass: BlueprintCheck
         back := n
           at: "otherwise"
           check: [:v |
-            ((ways includes: v value) and: [v value =/= "end"])
+            ((results includes: v value) or: [(ways includes: v value) and: [v value =/= "end"]])
               ifTrue: [#()]
               ifFalse: [
                 v
                   fail: #unknown_reference
-                  message: "must be a stage in this stage's own 'to'; if it isn't there, add a way to it"
+                  message: "must be a stage in this stage's own 'to', or the `result` of a single way there without `onlyAfter`; if it isn't there, add a way to it"
               ]
           ]
         update := n

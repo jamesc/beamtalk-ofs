@@ -1,0 +1,90 @@
+# Five stages. The merge is a part of `verify`, and each of its parts can send the work back.
+schemaVersion: "0.2.0"
+name: shop
+repositories:
+  - {owner: acme, name: shop}
+workerDefaults:
+  harness: {type: claude-code, model: sonnet}
+blueprint:
+  worker: foreman
+  start: {to: triage}
+  stages:
+    triage:
+      worker: triager
+      prompt: Find out what is asked for.
+      x-willow: {checkAs: task}
+      to:
+        - {stage: plan, when: It is clear., x-willow: {result: clear}}
+        - {stage: end, when: It is done already., x-willow: {result: nothing-to-do}}
+    plan:
+      worker: planner
+      prompt: Write the plan.
+      x-willow: {checkAs: plan, approvals: 1}
+      to:
+        - {stage: build, when: The plan is ready., x-willow: {result: ready}}
+    build:
+      worker: reviewer
+      start: {to: code}
+      stages:
+        code:
+          worker: coder
+          prompt: Do what the plan says, and commit it.
+          x-willow: {checkAs: commits}
+          to:
+            - {stage: publish, when: It is committed., x-willow: {result: done}}
+        publish:
+          worker: publisher
+          prompt: Push the branch.
+          to:
+            - {stage: end, when: It was pushed., x-willow: {result: pushed}}
+            - {stage: code, when: It was not pushed., x-willow: {result: not-pushed}}
+            - {stage: end, when: You want no pull request., x-willow: {result: declined}}
+      to:
+        - {stage: verify, when: It was pushed., x-willow: {result: pushed}}
+        - {stage: end, when: You want no pull request., x-willow: {result: declined}}
+    verify:
+      worker: reviewer
+      start: {to: review}
+      stages:
+        review:
+          worker: reviewer
+          prompt: Look for mistakes.
+          x-willow:
+            checkAs: findings
+            approvals: 1
+            exitChecks:
+              - {waitFor: [pipeline, no-conflict], otherwise: needs-changes, updateBranch: npm test, timeout: 2h}
+          to:
+            - {stage: merge, when: There is nothing to fix., x-willow: {result: clean}}
+            - {stage: end, when: Something has to be fixed., x-willow: {result: needs-changes, returnsFindings: true}}
+            - {stage: merge, when: It is merged already., x-willow: {asSoonAs: merged}}
+        merge:
+          worker: merger
+          prompt: Merge it.
+          to:
+            - {stage: end, when: It is merged., x-willow: {result: merged}}
+            - {stage: end, when: It has a conflict., x-willow: {result: not-merged}}
+      to:
+        - {stage: build, when: Something has to be fixed., x-willow: {result: needs-changes}}
+        - {stage: build, when: It was not merged., x-willow: {result: not-merged}}
+        - {stage: ship, when: It is merged.}
+    ship:
+      worker: reviewer
+      start: {to: watch}
+      stages:
+        watch:
+          worker: watcher
+          prompt: Wait for main's pipeline.
+          x-willow:
+            exitChecks:
+              - {waitFor: main-pipeline, otherwise: main-is-red, timeout: 12h}
+          to:
+            - {stage: end, when: It has passed.}
+            - {stage: main-is-red, when: It has failed.}
+        main-is-red:
+          worker: reviewer
+          prompt: Find out why. Change nothing.
+          x-willow: {checkAs: text}
+          to:
+            - {stage: end, when: It is said., x-willow: {result: told}}
+      to: end

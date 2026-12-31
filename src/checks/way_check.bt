@@ -120,16 +120,33 @@ internal Object subclass: WayCheck
         ]
     ) flatten
 
-  /// A way without a name is one for a check that failed.
+  /// A way without a name is one for a check that failed, or that of a stage with stages for
+  /// whatever no other way names.
   class checkUnnamed: way :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
     (WayResults isIn: stage) ifFalse: [^#()]
-    back := (BeamtalkExtension exitCheckNodesIn: stage)
-      select: [:i | (i isText not) and: [i has: "otherwise"]]
-      |> collect: [:i | i get: "otherwise"]
-    (back includes: (way get: "stage")) ifTrue: [^#()]
+    ((WayResults backsOf: stage) includes: (way get: "stage")) ifTrue: [^#()]
+    others := WayResults othersOf: stage
+    others isEmpty ifTrue: [
+      ^way
+        fail: #unreachable
+        message: "nothing leads here, as the other ways have a `result`. Write `x-willow: \{result: <name>}`, or `asSoonAs` if the runtime takes it by itself"
+    ]
+    way field =:= others first field ifFalse: [
+      ^way
+        fail: #duplicate
+        message: "a way before this one has no `result` either, and only one of them can be for all that is left. Write `x-willow: \{result: <name>}`"
+    ]
+    (self unnamedIn: stage) isEmpty ifFalse: [^#()]
     way
       fail: #unreachable
-      message: "nothing leads here, as the other ways have a `result`. Write `x-willow: \{result: <name>}`, or `asSoonAs` if the runtime takes it by itself"
+      message: "nothing leads here, as each result with which a stage inside ends has a way of its own. Leave this one out"
+
+  /// What leaves `stage` from inside and has no way of its own, as `WayResults leaving:` has it.
+  class unnamedIn: stage :: SpecNode -> List(Array) =>
+    names := (WayResults resultsOf: stage)
+      select: [:w | (BeamtalkExtension child: "onlyAfter" in: w) isNil]
+      |> collect: [:w | WayResults valueOf: "result" in: w]
+    (WayResults leaving: stage) reject: [:each | names includes: each first]
 
   class checkAfter: ext :: SpecNode of: stage :: SpecNode -> List(ValidationError) =>
     gates := ResultCheck gatesOf: stage
@@ -230,19 +247,34 @@ internal Object subclass: WayCheck
     outer := (WayResults resultsOf: stage)
       select: [:w | (BeamtalkExtension child: "onlyAfter" in: w) isNil]
       |> collect: [:w | BeamtalkExtension child: "result" in: w]
-    names := outer collect: [:n | n value]
-    inner := ResultCheck verdictsInside: stage
-    known := inner collect: [:v | v name]
-    leaving := inner
-      select: [:v | v stage =:= "end" or: [v conditional anySatisfy: [:c | c stage =:= "end"]]]
-      |> collect: [:v | v name]
-    unknown := outer reject: [:n | known includes: n value]
+    leaving := WayResults leaving: stage
+    known := (ResultCheck verdictsInside: stage) collect: [:v | v name]
+    all := known ++ (leaving collect: [:each | each first])
+    unknown := outer reject: [:n | all includes: n value]
       |> flatMap: [:n |
         n fail: #unknown_reference message: "no stage inside this one has a result with this name"
       ]
-    missing := (leaving unique reject: [:name | names includes: name]) flatMap: [:name |
-      (stage child: "to")
-        fail: #required
-        message: "a stage inside ends with the result `{name}`, so a way here needs `result: {name}`"
+    hasOther := (WayResults othersOf: stage) isNotEmpty
+    open := (self unnamedIn: stage) select: [:each |
+      #[name, sendsBack] := each
+      name isNotEmpty and: [hasOther ifTrue: [sendsBack] ifFalse: [self isSaidIn: stage as: name]]
+    ]
+    missing := (open collect: [:each | each first]) unique flatMap: [:name |
+      why := hasOther
+        ifTrue: [
+          "a stage inside sends the work back with the result `{name}`, so the way without a `result` can't be for it. Write one here with `result: {name}`"
+        ]
+        ifFalse: [
+          "a stage inside ends with the result `{name}`, so a way here needs `result: {name}`"
+        ]
+      (stage child: "to") fail: #required message: why
     ]
     unknown ++ missing
+
+  /// Whether a stage directly inside says `name` itself. What one passes on that has stages and no
+  /// results of its own was never asked for here.
+  class isSaidIn: stage :: SpecNode as: name :: String -> Boolean =>
+    (BlueprintCheck stagesOf: stage) anySatisfy: [:s |
+      ((s has: "stages") not or: [(BeamtalkExtension resultIn: s) notNil])
+        and: [(WayResults leavingAt: s) anySatisfy: [:each | each first =:= name]]
+    ]

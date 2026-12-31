@@ -10,6 +10,9 @@
 /// `StageVerdict`. Its gates with `when` are then among the verdicts, after the ways, as asking
 /// there is also a way to end the work.
 ///
+/// A stage with stages can have one way without either: the runtime takes it for each result that
+/// no other way names, and if a stage inside ends without one. It is a verdict without a name.
+///
 /// This is the newer of two forms. `StageForm` tells them apart.
 internal Object subclass: WayResults
 
@@ -35,7 +38,86 @@ internal Object subclass: WayResults
     names := (ways collect: [:w | self valueOf: "result" in: w]) withoutDuplicatesBy: [:name | name]
     names collect: [:name | ways select: [:w | (self valueOf: "result" in: w) =:= name]]
 
-  class isIn: stage :: SpecNode -> Boolean => (self resultsOf: stage) isNotEmpty
+  /// A stage that only waits has none, though some of its ways do, see `isOnlyWait:`.
+  class isIn: stage :: SpecNode -> Boolean =>
+    (self resultsOf: stage) isNotEmpty and: [(self isOnlyWait: stage) not]
+
+  /// Whether nobody says a result in `stage`: those on its ways are only for what it waits for,
+  /// if that isn't right, and it has a way without one for when it is.
+  class isOnlyWait: stage :: SpecNode -> Boolean =>
+    named := self resultsOf: stage
+    ((stage has: "stages")
+      or: [named isEmpty or: [(BeamtalkExtension child: "checkAs" in: stage) notNil]]
+    )
+      ifTrue: [^false]
+    backs := self backResultsOf: stage
+    (named allSatisfy: [:w | backs includes: (self valueOf: "result" in: w)])
+      and: [(self unnamedOf: stage) isNotEmpty]
+
+  /// The ways that say neither a result nor what the runtime has to see.
+  class unnamedOf: stage :: SpecNode -> List(SpecNode) =>
+    (self waysOf: stage) reject: [:w |
+      #("result", "asSoonAs") anySatisfy: [:key | (BeamtalkExtension child: key in: w) notNil]
+    ]
+
+  /// What stands in `otherwise` at the exit checks of `stage`.
+  class backsOf: stage :: SpecNode -> List(String) =>
+    (BeamtalkExtension exitCheckNodesIn: stage)
+      select: [:i | (i isText not) and: [i has: "otherwise"]]
+      |> collect: [:i | i get: "otherwise"]
+
+  /// Those of them that name a result. A stage with that name counts first.
+  class backResultsOf: stage :: SpecNode -> List(String) =>
+    (self backsOf: stage) select: [:name | (self wayBack: name of: stage) notNil]
+
+  /// The way with the result `name`, if an `otherwise` that names no stage in `to` can mean it: a
+  /// single one that needs no answer. Else nil.
+  class wayBack: name :: String of: stage :: SpecNode -> SpecNode | Nil =>
+    ways := self waysOf: stage
+    (ways anySatisfy: [:w | (w get: "stage") =:= name]) ifTrue: [^nil]
+    same := ways select: [:w | (self valueOf: "result" in: w) =:= name]
+    (same size =:= 1 and: [(BeamtalkExtension child: "onlyAfter" in: same first) isNil])
+      ifTrue: [same first]
+      ifFalse: [nil]
+
+  /// The ways of a stage with stages that are for whatever no other way names. There may be one.
+  class othersOf: stage :: SpecNode -> List(SpecNode) =>
+    ((stage has: "stages") and: [self isIn: stage]) ifFalse: [^#()]
+    backs := self backsOf: stage
+    (self unnamedOf: stage) reject: [:w | backs includes: (w get: "stage")]
+
+  /// What the stages inside `stage` can end with and what leaves it then, each as
+  /// `#[name, sendsBack]`. The name is empty if one ends without a result. `sendsBack` is whether
+  /// something has to be done again.
+  class leaving: stage :: SpecNode -> List(Array) =>
+    (BlueprintCheck stagesOf: stage) flatMap: [:s | self leavingAt: s]
+
+  class leavingAt: s :: SpecNode -> List(Array) =>
+    backs := self backResultsOf: s
+    ends := (BlueprintCheck waysOf: s) includes: "end"
+    ends ifFalse: [^#()]
+    result := BeamtalkExtension resultIn: s
+    result isNil ifTrue: [
+      (s has: "stages") ifTrue: [^self leaving: s]
+      toEnd := (self waysOf: s) select: [:w | (w get: "stage") =:= "end"]
+      own := toEnd collect: [:w | self valueOf: "result" in: w]
+      named := own reject: [:name | name isNil] |> collect: [:name | #[name, true]]
+      ^(toEnd isEmpty or: [own includes: nil]) ifTrue: [named add: #["", false]] ifFalse: [named]
+    ]
+    said := result verdicts select: [:v | v stage =:= "end" or: [self hasEndIn: v conditional]]
+    inside := (s has: "stages") ifTrue: [self leaving: s] ifFalse: [#()]
+    again := backs ++ (inside select: [:each | each last] |> collect: [:each | each first])
+      ++ (result verdicts select: [:v | v returnsFindings] |> collect: [:v | v name])
+    own := said reject: [:v | v name isEmpty] |> collect: [:v | #[v name, again includes: v name]]
+    names := result verdicts collect: [:v | v name]
+    passed := said size =:= own size
+      ifTrue: [#()]
+      ifFalse: [inside reject: [:each | names includes: each first]]
+    seen := (self asSoonAsIn: s) values asList
+    (seen includes: "end") ifTrue: [(own ++ passed) add: #["", false]] ifFalse: [own ++ passed]
+
+  class hasEndIn: ways :: List(StageVerdict) -> Boolean =>
+    ways anySatisfy: [:w | w stage =:= "end"]
 
   /// One name or a list of them.
   class checkNames: node :: SpecNode -> List(ValidationError) =>
@@ -71,13 +153,14 @@ internal Object subclass: WayResults
       each := g collect: [:w | self verdictFrom: w of: stage]
       each last withConditional: (each take: each size - 1)
     ]
+    other := (self othersOf: stage) collect: [:w | self verdictFrom: w of: stage]
     asked := (self questionsOf: stage) collect: [:entry |
       #[name, gate] := entry
       StageVerdict new: #{#name => name, #gate => name, #when => gate get: "when"}
     ]
     StageResult
       gives: (self valueOf: "checkAs" in: stage)
-      verdicts: ways ++ asked
+      verdicts: ways ++ other ++ asked
       ask: (self valueOf: "foremanAlsoChecks" in: stage)
 
   /// The stage's `exitChecks` stand once in the file and hold for each result of its agent. One
@@ -85,7 +168,7 @@ internal Object subclass: WayResults
   class verdictFrom: way :: SpecNode of: stage :: SpecNode -> StageVerdict =>
     after := (self nodesOf: (BeamtalkExtension child: "onlyAfter" in: way)) collect: [:n | n value]
     StageVerdict new: #{
-      #name => self valueOf: "result" in: way,
+      #name => (self valueOf: "result" in: way) ifNil: [""],
       #stage => way get: "stage",
       #when => way get: "when",
       #after => after isEmpty ifTrue: [nil] ifFalse: [after first],

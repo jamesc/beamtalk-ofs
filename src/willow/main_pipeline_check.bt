@@ -5,11 +5,16 @@
 /// default branch has passed with the task's change in it, written `waitFor: main-pipeline`.
 ///
 /// `otherwise` is the stage to go to if it fails, one of those in the stage's own `to`, or nil.
+/// `otherwiseResult` is as in a `PullRequestCheck`.
 /// `timeoutMs` is how long to wait, or nil if the file gives no `timeout`. Which run counts, and
 /// what holds if there is none, is up to the runtime.
 Value subclass: MainPipelineCheck
   field: otherwise :: String | Nil = nil
   field: timeoutMs :: Integer | Nil = nil
+  field: otherwiseResult :: String | Nil = nil
+
+  class otherwise: back :: String | Nil timeoutMs: ms :: Integer | Nil -> MainPipelineCheck =>
+    MainPipelineCheck new: #{#otherwise => back, #timeoutMs => ms}
 
   class condition -> String => "main-pipeline"
 
@@ -19,8 +24,13 @@ Value subclass: MainPipelineCheck
     waits := node get: PullRequestCheck waitKey
     waits =:= self condition or: [waits =:= #(self condition)]
 
-  class from: n :: SpecNode -> MainPipelineCheck =>
+  /// The one in `n`, an exit check of `stage`.
+  class from: n :: SpecNode of: stage :: SpecNode -> MainPipelineCheck =>
     given := n get: "timeout"
-    MainPipelineCheck
-      otherwise: (n get: "otherwise")
-      timeoutMs: (given isNil ifTrue: [nil] ifFalse: [ExitCheck msIn: given])
+    back := n get: "otherwise"
+    way := back isNil ifTrue: [nil] ifFalse: [WayResults wayBack: back of: stage]
+    MainPipelineCheck new: #{
+      #otherwise => way isNil ifTrue: [back] ifFalse: [way get: "stage"],
+      #timeoutMs => given isNil ifTrue: [nil] ifFalse: [ExitCheck msIn: given],
+      #otherwiseResult => way isNil ifTrue: [nil] ifFalse: [back]
+    }

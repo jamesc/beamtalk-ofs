@@ -14,7 +14,7 @@ Object subclass: WillowFactory
   class resolve: text :: String with: own :: Dictionary =>
     workers := #(
       "triager", "planner", "coder", "reviewer", "publisher", "clerk", "watcher", "writer",
-      "proofreader", "gitlab-coder", "tester"
+      "proofreader", "gitlab-coder", "tester", "merger"
     )
     files := workers
       inject: #{"factory.yaml" => text, "workers/foreman/worker.md" => "workerRole: foreman"}
