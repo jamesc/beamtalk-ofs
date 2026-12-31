@@ -195,7 +195,8 @@ Object subclass: FactoryResolver
       #approvals => s approvals,
       #isDraft => s isDraft,
       #answersPoints => s answersPoints,
-      #session => s session
+      #session => s session,
+      #status => s status
     }
 
   /// The text of the prompt file `file`. `CheckContext prompts` has the reason
