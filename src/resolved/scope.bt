@@ -10,6 +10,15 @@ Value subclass: Scope
   field: worker :: String = ""
   field: start :: List(EdgeSpec) = #()
   field: stages :: List(Stage) = #()
+  /// The groups that an agent picks the labels of the issue from, as `factory.yaml` describes them:
+  /// for the whole blueprint only, and empty in the inside of a stage.
+  field: issueLabels :: List(LabelGroup) = #()
+
+  /// One without groups of labels.
+  class worker: worker :: String
+      start: start :: List(EdgeSpec)
+      stages: stages :: List(Stage) -> Scope =>
+    Scope new: #{#worker => worker, #start => start, #stages => stages}
 
   /// The stage of this scope with a name, or nil. Nested scopes are not
   /// searched.

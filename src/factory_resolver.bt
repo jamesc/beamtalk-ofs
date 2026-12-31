@@ -47,7 +47,8 @@ Object subclass: FactoryResolver
       #integrations => f integrations,
       #cloudProviders => f cloudProviders,
       #foreman => ctx foremen first name,
-      #blueprint => f blueprint ifNotNil: [:b | self scope: b in: ctx],
+      #blueprint => f blueprint
+        ifNotNil: [:b | (self scope: b in: ctx) withIssueLabels: f issueLabels],
       #workers => d workers collect: [:w | self worker: w in: ctx],
       #automations => d automations collect: [:a | self automation: a in: ctx],
       #runners => d runners,
@@ -56,8 +57,7 @@ Object subclass: FactoryResolver
       #suites => d suites,
       #tasks => d tasks,
       #tokens => f tokens,
-      #tests => f tests,
-      #issueLabels => f issueLabels
+      #tests => f tests
     }
 
   class internal worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>

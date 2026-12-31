@@ -14,9 +14,6 @@ Value subclass: IssueWrite
   field: proposal :: String | Nil = nil
   field: duplicate :: String | Nil = nil
   field: plan :: String | Nil = nil
-  /// The groups that a proposal picks labels from. The top of `factory.yaml` has them, so this is
-  /// empty here and up to the runtime.
-  field: labels :: List(LabelGroup) = #()
 
   class key -> String => "issue"
 
@@ -35,10 +32,4 @@ Value subclass: IssueWrite
     ]
 
   class from: n :: SpecNode -> IssueWrite =>
-    self proposal: (n get: "proposal") duplicate: (n get: "duplicate") plan: (n get: "plan")
-
-  /// One without groups of labels.
-  class proposal: from :: String | Nil
-      duplicate: gate :: String | Nil
-      plan: plan :: String | Nil -> IssueWrite =>
-    IssueWrite new: #{#proposal => from, #duplicate => gate, #plan => plan}
+    IssueWrite proposal: (n get: "proposal") duplicate: (n get: "duplicate") plan: (n get: "plan")

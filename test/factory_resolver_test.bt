@@ -265,7 +265,7 @@ TestCase subclass: FactoryResolverTest
       assert: s issueWrite
       equals: (IssueWrite proposal: nil duplicate: nil plan: "t")
     self assertFilled: f blueprint unset: #()
-    self assertFilled: (f stage: "n") scope unset: #()
+    self assertFilled: (f stage: "n") scope unset: #(#issueLabels)
     self assert: (f stage: "n") scope start equals: #(EdgeSpec stage: "t" when: nil)
 
   // --- The cascade ----------------------------------------------------------------

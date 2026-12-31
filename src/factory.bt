@@ -33,9 +33,14 @@ Value subclass: Factory
   field: tokens :: Integer | Nil = nil
   /// What runs which tests, empty if the factory doesn't say.
   field: tests :: List(TestRun) = #()
+
   /// The groups that an agent picks the labels of the issue from, in the order of the file; empty
-  /// if the factory doesn't say.
-  field: issueLabels :: List(LabelGroup) = #()
+  /// if the factory doesn't say. The blueprint has them, so that a runtime can keep both together.
+  issueLabels -> List(LabelGroup) =>
+    self.blueprint match: [
+      s :: Scope -> s issueLabels;
+      _ -> #()
+    ]
 
   /// The worker with a name, or nil.
   worker: name :: String -> Worker | Nil =>
