@@ -1,0 +1,214 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// How a stage inside another one sends the work out of it: by an `otherwise` that names a result,
+/// and by the one way of the outer stage that has none.
+TestCase subclass: WayOutTest
+
+  text => WillowFactory textOf: "five-stages"
+
+  /// `from` is in the text once.
+  with: from as: to =>
+    self assert: (self text split: from) size equals: 2
+    self text replaceAll: from with: to
+
+  errorsOf: text => WillowFactory errorsIn: text
+
+  /// The only error in `text`.
+  see: text gives: place saying: hint =>
+    errors := self errorsOf: text
+    self assert: (WillowFactory short: errors) equals: #(place)
+    self assert: (errors first message includesSubstring: hint)
+
+  back => "- \{stage: build, when: It was not merged., x-willow: \{result: not-merged}}"
+
+  other => "- \{stage: ship, when: It is merged.}"
+
+  /// `ready`, in which only the runtime waits, comes between `review` and `merge`.
+  waiting =>
+    moved := self
+      with: "\{stage: merge, when: There is nothing to fix."
+      as: "\{stage: ready, when: There is nothing to fix."
+    moved
+      replaceAll: "        merge:\n          worker: merger"
+      with: "        ready:\n          worker: watcher\n          prompt: Wait.\n          x-willow:\n            exitChecks:\n              - \{waitFor: review, otherwise: late}\n          to:\n            - \{stage: merge, when: All is right.}\n            - \{stage: end, when: It isn't., x-willow: \{result: late}}\n        merge:\n          worker: merger"
+
+  testAnExitCheckNamesAResult =>
+    f := WillowFactory read: "five-stages"
+    review := f stage: "review"
+    self
+      assert: (review result verdicts collect: [:v |
+        #[v name, v stage, v pullRequestCheck otherwise, v pullRequestCheck otherwiseResult]
+      ]
+      )
+      equals: #(
+        #["clean", "merge", "end", "needs-changes"],
+        #["needs-changes", "end", "end", "needs-changes"]
+      )
+    main := (f stage: "watch") mainPipelineCheck
+    self assert: main otherwise equals: "main-is-red"
+    self assert: main otherwiseResult equals: nil
+
+  /// The part ends then, and the stage around it says what follows.
+  testTheWaitForMainNamesAResult =>
+    text := (self
+      with: "- \{stage: main-is-red, when: It has failed.}"
+      as: "- \{stage: end, when: It has failed., x-willow: \{result: broken}}"
+    ) replaceAll: "otherwise: main-is-red" with: "otherwise: broken"
+      |> replaceAllRegex: "(?s)        main-is-red:.*?      to: end"
+         with: "      to:\n        - \{stage: build, when: It broke main., x-willow: \{result: broken}}\n        - \{stage: end, when: Main is green.}"
+    f := (WillowFactory resolve: text) unwrap
+    main := (f stage: "watch") mainPipelineCheck
+    self assert: {main otherwise, main otherwiseResult} equals: {"end", "broken"}
+    self assert: main timeoutMs equals: 12 * 60 * 60 * 1000
+    self assert: (f stage: "watch") result equals: nil
+
+  testAStageWithThatNameCountsFirst =>
+    text := (WillowFactory textOf: "verify-parts")
+      replaceAll: "result: needs-changes"
+      with: "result: build"
+    check := ((WillowFactory resolve: text) unwrap stage: "verify"
+    ) result verdicts first pullRequestCheck
+    self assert: check otherwise equals: "build"
+    self assert: check otherwiseResult equals: nil
+
+  testSeveralEntriesEachWithItsOwn =>
+    text := self
+      with: "- \{waitFor: [pipeline, no-conflict], otherwise: needs-changes, updateBranch: npm test, timeout: 2h}"
+      as: "- \{waitFor: pipeline, otherwise: merge}\n              - \{waitFor: no-conflict, otherwise: needs-changes}"
+    check := ((WillowFactory resolve: text) unwrap stage: "review"
+    ) result verdicts first pullRequestCheck
+    self
+      assert: (check steps collect: [:s | #[s otherwise, s otherwiseResult]])
+      equals: #(#["merge", nil], #["end", "needs-changes"])
+    self
+      assert: check otherwise
+      equals: "merge"
+    self
+      assert: check otherwiseResult
+      equals: nil
+
+  testWhatAnExitCheckCanName =>
+    at := "verify.stages.review.X.exitChecks[0].otherwise:unknown_reference"
+    #("end", "build", "not-merged") do: [:name |
+      self
+        see: (self with: "otherwise: needs-changes" as: "otherwise: {name}")
+        gives: at
+        saying: "the `result` of a single way"
+    ]
+    // Nobody has answered when a check fails.
+    late := self
+      with: "- \{stage: merge, when: It is merged already."
+      as: "- \{stage: end, when: No., x-willow: \{result: late, onlyAfter: ask}}\n            - \{stage: merge, when: It is merged already."
+    asking := late
+      replaceAll: "          prompt: Look for mistakes.\n"
+      with: "          prompt: Look for mistakes.\n          gates: \{ask: \{when: It is unclear., prompt: What?, outputs: That.}}\n"
+    self
+      assert: (WillowFactory short: (self
+        errorsOf: (asking replaceAll: "otherwise: needs-changes" with: "otherwise: late")
+      )
+      )
+      equals: #(at)
+
+  testTheWayForAllThatIsLeft =>
+    verify := (WillowFactory read: "five-stages") stage: "verify"
+    self
+      assert: (verify result verdicts collect: [:v | #[v name, v stage, v when]])
+      equals: #(
+        #["needs-changes", "build", "Something has to be fixed."],
+        #["not-merged", "build", "It was not merged."],
+        #["", "ship", "It is merged."]
+      )
+
+  testOnlyOneOfThem =>
+    self
+      see: (self with: self other as: "{self other}\n        - \{stage: end, when: It is late.}")
+      gives: "verify.to[3]:duplicate"
+      saying: "only one of them"
+
+  testSomethingHasToLeadThere =>
+    self
+      see: (self
+        with: self other
+        as: "- \{stage: ship, when: It is merged., x-willow: \{result: merged}}\n        {self other}"
+      )
+      gives: "verify.to[3]:unreachable"
+      saying: "has a way of its own"
+    // As before, a stage without stages has none.
+    self
+      see: (self
+        with: "- \{stage: publish, when: It is committed., x-willow: \{result: done}}"
+        as: "- \{stage: publish, when: It is committed., x-willow: \{result: done}}\n            - \{stage: end, when: Else.}"
+      )
+      gives: "build.stages.code.to[1]:unreachable"
+      saying: "nothing leads here"
+
+  testWhatSendsTheWorkBackNeedsItsOwnWay =>
+    found := "- \{stage: build, when: Something has to be fixed., x-willow: \{result: needs-changes}}\n        "
+    self
+      see: (self with: found as: "")
+      gives: "verify.to:required"
+      saying: "sends the work back with the result `needs-changes`"
+
+  testAPartThatEndsWithoutAResult =>
+    // `watch` has none, so it is not enough that `told` has a way.
+    text := self
+      with: "      to: end"
+      as: "      to:\n        - \{stage: end, when: It is said., x-willow: \{result: told}}\n        - \{stage: end, when: Main is green.}"
+    self assert: (self errorsOf: text) equals: #()
+    ship := (WillowFactory resolve: text) unwrap stage: "ship"
+    self assert: (ship result verdicts collect: [:v | v name]) equals: #("told", "")
+
+  testAPartThatOnlyWaits =>
+    self
+      see: self waiting
+      gives: "verify.to:required"
+      saying: "sends the work back with the result `late`"
+    text := self waiting
+      replaceAll: self back
+      with: "{self back}\n        - \{stage: build, when: It is late., x-willow: \{result: late}}"
+    self assert: (self errorsOf: text) equals: #()
+    ready := (WillowFactory resolve: text) unwrap stage: "ready"
+    self assert: ready result equals: nil
+    self assert: ready pullRequestCheck otherwise equals: "end"
+    self assert: ready pullRequestCheck otherwiseResult equals: "late"
+
+  testWithoutThatWayEachResultNeedsOne =>
+    self
+      see: (self waiting
+        replaceAll: self other
+        with: "- \{stage: ship, when: It is merged., x-willow: \{result: merged}}"
+      )
+      gives: "verify.to:required"
+      saying: "ends with the result `late`"
+
+  testAStageInsideWithSuchAWay =>
+    // `verify` is a part itself now, and passes `merged` on.
+    lines := (self text split: "    verify:\n") last split: "    ship:\n" |> first
+    inner := (lines split: "\n") collect: [:l | l isEmpty ifTrue: [l] ifFalse: ["    {l}"]]
+      |> join: "\n"
+    whole := "    check:\n      worker: tester\n      start: \{to: verify}\n      stages:\n        verify:\n{inner}"
+    ends := (whole replaceAll: "\{stage: build, when: S" with: "\{stage: end, when: S")
+      replaceAll: "\{stage: build, when: It w"
+      with: "\{stage: end, when: It w"
+      |> replaceAll: "\{stage: ship, when" with: "\{stage: end, when"
+    build := "      to:\n        - \{stage: build, when: Mistakes., x-willow: \{result: needs-changes}}\n"
+    lost := "        - \{stage: build, when: It is not., x-willow: \{result: not-merged}}\n"
+    text := [:ways |
+      (self text replaceAll: "    verify:\n{lines}" with: ends ++ ways)
+        replaceAll: "\{stage: verify, when: It was"
+        with: "\{stage: check, when: It was"
+    ]
+    merged := "        - \{stage: ship, when: It is., x-willow: \{result: merged}}\n"
+    self
+      assert: (self errorsOf: (text value: build ++ lost ++ merged))
+      equals: #()
+    self
+      assert: (self
+        errorsOf: (text value: build ++ lost ++ "        - \{stage: ship, when: It is.}\n")
+      )
+      equals: #()
+    self
+      see: (text value: "      to:\n{lost}        - \{stage: ship, when: It is.}\n")
+      gives: "check.to:required"
+      saying: "`needs-changes`"

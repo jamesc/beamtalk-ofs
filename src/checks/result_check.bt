@@ -140,7 +140,11 @@ internal Object subclass: ResultCheck
             rule: #exclusive
             message: "only a stage that `gives` something has checks"
         ],
-      BlueprintCheck checkNodes: (StageVerdict checkNodesIn: n) ways: ways repositories: names
+      BlueprintCheck
+        checkNodes: (StageVerdict checkNodesIn: n)
+        ways: ways
+        results: #()
+        repositories: names
     ) flatten
 
   class saysNothing: n :: SpecNode of: stage :: SpecNode -> Boolean =>

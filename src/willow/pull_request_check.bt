@@ -18,6 +18,10 @@
 /// if the file gives no `timeout`. What green means, and which host has the pull request,
 /// is up to the runtime.
 ///
+/// `otherwise` in the file can also be the `result` of one of the stage's ways. Then `otherwise`
+/// here is where that way leads, which can be `end`, and `otherwiseResult` the result; else that is
+/// nil.
+///
 /// `whenMerged` is the stage to go to if somebody merges it meanwhile, or nil. In the file that is
 /// the way with `asSoonAs: merged`, or in the older form a field of the check of a verdict.
 ///
@@ -37,6 +41,7 @@ Value subclass: PullRequestCheck
   field: updateBranch :: ExitCheck | Nil = nil
   field: steps :: List(PullRequestCheck) = #()
   field: reviewers :: List(String) = #()
+  field: otherwiseResult :: String | Nil = nil
 
   /// One for all of `conditions`.
   class otherwise: back :: String | Nil
@@ -253,3 +258,12 @@ Value subclass: PullRequestCheck
         rule: #exclusive
         message: "an entry before this one has it; one is enough for the stage"
     ]
+
+  /// This one with where its `otherwise` leads, if that is a result of `stage`.
+  withWaysOf: stage :: SpecNode -> PullRequestCheck =>
+    steps := self withSteps: (self.steps collect: [:s :: PullRequestCheck | s withWaysOf: stage])
+    way := self.otherwise isNil
+      ifTrue: [nil]
+      ifFalse: [WayResults wayBack: self.otherwise of: stage]
+    way isNil ifTrue: [^steps]
+    steps withOtherwiseResult: self.otherwise |> withOtherwise: (way get: "stage")

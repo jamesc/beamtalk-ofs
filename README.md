@@ -280,7 +280,7 @@ stages:
       exitChecks:
         - {run: just lint, timeout: 5m}
         - waitFor: [pipeline, review, no-conflict]    # or some of them
-          otherwise: build                    # one of the stage's `to`; may be left out
+          otherwise: needs-changes            # a stage or a `result` in the stage's `to`; may be left out
           timeout: 72h                        # at most 720h; may be left out
           updateBranch: just build            # needs `otherwise`; may be left out
     to:
@@ -299,7 +299,7 @@ stages:
 ```
 
 - `result` is the name by which an agent chooses the way. If one way of a stage has it, each needs it, apart from those with
-  `asSoonAs` and one that only `otherwise` leads to. `Stage result` then is a `StageResult`. Its verdicts are the ways in the
+  `asSoonAs`, one that only `otherwise` leads to, and [one of a stage with stages](#the-way-out-of-a-stage-inside). `Stage result` then is a `StageResult`. Its verdicts are the ways in the
   order of the file, and after them the gates with `when`: asking there is also a way to end the work. Each name is there once,
   apart from [ways with a condition](#conditions-and-skipped-stages),
   and `stuck` is always possible, so no way can have it.
@@ -329,10 +329,45 @@ stages:
 - A stage with stages takes over the result of its last one. Its ways name those that can leave it, and it has no `checkAs`,
   `foremanAlsoChecks` or `answersPoints`. If its ways have results, its `exitChecks` can only wait for the pull request, with `waitFor`:
   a way to the stage in `otherwise` starts here and not at a stage inside. Commands stand at the stages inside.
+- `otherwise` names a stage in `to`, or the `result` of a single way there without `onlyAfter`. If a stage has that name, it counts.
+  With a result, `otherwise` of the check is where that way leads, which can be `end`, and `otherwiseResult` has the result.
 - `answersPoints: true` beside `checkAs: findings` says that the agent answers each point of the task: whether it is met, and how that
   shows. `Stage answersPoints` has it. What the points are, and what an answer has to have, is up to the runtime.
 - `sameIntent: false` beside `checkAs: task`, `plan` or `findings` says that the runtime doesn't compare the result with what the task
   asks for, and `true` that it does. `Stage sameIntent` has it, or nil if the file doesn't say. What holds then is up to the runtime.
+
+#### The way out of a stage inside
+
+```yaml
+verify:
+  worker: reviewer
+  start: {to: review}
+  stages:
+    review:
+      # ...
+      x-willow:
+        checkAs: findings
+        exitChecks:
+          - {waitFor: pipeline, otherwise: needs-changes}
+      to:
+        - {stage: merge, when: There is no mistake., x-willow: {result: clean}}
+        - {stage: end, when: There is one., x-willow: {result: needs-changes, returnsFindings: true}}
+    merge:
+      # ...
+      to:
+        - {stage: end, when: It is merged., x-willow: {result: merged}}
+  to:
+    - {stage: build, when: There is a mistake., x-willow: {result: needs-changes}}
+    - {stage: ship, when: It is merged.}
+```
+
+- An `otherwise` that names a result takes the work out of `verify` in the same way as the agent of `review` does.
+- One way of a stage with stages can have no `result`. It is for each result that no other way names, and for a stage inside that
+  ends without one. In the `StageResult` it is the verdict whose name is empty. A second one is an error, and so is one that nothing
+  can lead to.
+- A result that sends work back needs a way of its own: one with `returnsFindings`, and one that an `otherwise` names.
+- A stage in which the runtime only waits can have such a way too. Its other way, for when all is right, has no `result` then, and
+  `Stage result` is nil.
 
 #### Conditions and skipped stages
 
@@ -447,7 +482,7 @@ fields.
 x-willow:
   exitChecks:
     - waitFor: main-pipeline
-      otherwise: main-is-red    # one of the stage's `to`; may be left out
+      otherwise: main-is-red    # a stage or a `result` in the stage's `to`; may be left out
       timeout: 12h              # at most 720h; may be left out
 ```
 
