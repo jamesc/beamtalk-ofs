@@ -10,7 +10,8 @@
 internal Object subclass: BlueprintCheck
 
   class check: ctx :: CheckContext -> List(ValidationError) =>
-    (ctx hasFactory and: [ctx factory blueprint notNil]) ifFalse: [^#()]
+    ctx hasFactory ifFalse: [^#()]
+    ctx factory blueprint isNil ifTrue: [^self checkUnused: ctx]
     root := (ctx node: "factory.yaml") child: "blueprint"
     nested := self scopesIn: root
     scopes := nested addFirst: root
@@ -106,7 +107,27 @@ internal Object subclass: BlueprintCheck
   class checkChecks: stage :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
     nodes := (BeamtalkExtension entryCheckNodesIn: stage)
       ++ (BeamtalkExtension exitCheckNodesIn: stage)
-    self checkNodes: nodes ways: (self waysOf: stage) repositories: (self repositoriesIn: ctx)
+    (self checkNodes: nodes ways: (self waysOf: stage) repositories: (self repositoriesIn: ctx))
+      ++ (nodes flatMap: [:n | self checkLabels: n in: ctx])
+
+  /// If the factory describes groups of labels, the check of the issue names only those.
+  class checkLabels: n :: SpecNode in: ctx :: CheckContext -> List(ValidationError) =>
+    known := ctx factory issueLabels collect: [:g | g name]
+    lower := known collect: [:name | name lowercase]
+    (known isEmpty or: [(IssueCheck isIn: n) not]) ifTrue: [^#()]
+    n child: IssueCheck key
+      |> at: "labels"
+         check: [:labels |
+           labels items flatMap: [:i |
+             (lower includes: i value lowercase)
+               ifTrue: [#()]
+               ifFalse: [
+                 i
+                   fail: #unknown_reference
+                   message: "must be one of the groups in `issue: labels:` at the top of factory.yaml: {known join: ", "}"
+               ]
+           ]
+         ]
 
   class repositoriesIn: ctx :: CheckContext -> List(String) =>
     ctx factory repositories collect: [:r | r name]
@@ -171,6 +192,14 @@ internal Object subclass: BlueprintCheck
       #unreadable -> n fail: #unreadable message: "the file cannot be read as UTF-8 text";
       _ -> #()
     ]
+
+  /// Only a stage of a blueprint writes labels, so without one these groups would do nothing.
+  class checkUnused: ctx :: CheckContext -> List(ValidationError) =>
+    ctx factory issueLabels isEmpty ifTrue: [^#()]
+    ((ctx node: "factory.yaml") child: "x-willow" |> child: "issue")
+      fail: "labels"
+      rule: #required
+      message: "needs a `blueprint`, whose stages write the labels"
 
   /// A stage name is used once in the whole blueprint.
   class checkNames: scopes :: List(SpecNode) -> List(ValidationError) =>
