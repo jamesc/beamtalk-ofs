@@ -331,6 +331,8 @@ stages:
   a way to the stage in `otherwise` starts here and not at a stage inside. Commands stand at the stages inside.
 - `answersPoints: true` beside `checkAs: findings` says that the agent answers each point of the task: whether it is met, and how that
   shows. `Stage answersPoints` has it. What the points are, and what an answer has to have, is up to the runtime.
+- `sameIntent: false` beside `checkAs: task`, `plan` or `findings` says that the runtime doesn't compare the result with what the task
+  asks for, and `true` that it does. `Stage sameIntent` has it, or nil if the file doesn't say. What holds then is up to the runtime.
 
 #### Conditions and skipped stages
 

@@ -63,6 +63,41 @@ TestCase subclass: VerifyPartsTest
       gives: "verify.X.answersPoints:exclusive"
       saying: "write this there"
 
+  testWhoComparesWithTheTask =>
+    names := #("build", "verify", "review", "try")
+    self
+      assert: (names collect: [:n | (self read stage: n) sameIntent])
+      equals: #(nil, nil, nil, false)
+    self
+      change: "sameIntent: false"
+      to: "sameIntent: never"
+      gives: "verify.stages.try.X.sameIntent:type"
+      saying: "true or false"
+    self
+      change: "checkAs: commits"
+      to: "checkAs: commits\n        sameIntent: true"
+      gives: "build.X.sameIntent:exclusive"
+      saying: "needs `checkAs: task`"
+    self
+      change: "      x-willow:\n        exitChecks:\n          -"
+      to: "      x-willow:\n        sameIntent: true\n        exitChecks:\n          -"
+      gives: "verify.X.sameIntent:exclusive"
+      saying: "write this there"
+
+  testAnOlderResultCanLeaveItOutToo =>
+    text := WillowFactory textOf: "beamtalk-older"
+    // `space` is that of the line with `result`.
+    with := [:kind :space |
+      from := "\n{space}result:\n{space}  gives: {kind}\n"
+      self assert: (text includesSubstring: from)
+      text replaceAll: from with: "\n{space}sameIntent: false{from}"
+    ]
+    self assert: (WillowFactory errorsIn: (with value: "plan" value: "        ")) equals: #()
+    errors := WillowFactory errorsIn: (with value: "commits" value: "            ")
+    self
+      assert: (WillowFactory short: errors)
+      equals: #("build.stages.code.x-beamtalk.sameIntent:exclusive")
+
   testWhatRunsWhichTests =>
     self
       assert: self read tests

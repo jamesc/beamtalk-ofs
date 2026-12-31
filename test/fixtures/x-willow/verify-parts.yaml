@@ -35,7 +35,7 @@ blueprint:
         try:
           worker: tester
           prompt: Try the change.
-          x-willow: {checkAs: findings, answersPoints: true}
+          x-willow: {checkAs: findings, answersPoints: true, sameIntent: false}
           to:
             - {stage: end, when: It works., x-willow: {result: works}}
             - {stage: end, when: It does not work., x-willow: {result: needs-changes, returnsFindings: true}}

@@ -235,7 +235,7 @@ TestCase subclass: FactoryResolverTest
       assertFilled: s
       unset: #(
         #scope, #result, #asSoonAs, #mainPipelineCheck, #approvals, #isDraft, #session,
-        #answersPoints, #status
+        #answersPoints, #sameIntent, #status
       )
     self assert: s name equals: "s"
     self assert: s displayName equals: "S"

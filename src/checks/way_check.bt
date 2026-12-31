@@ -18,7 +18,8 @@ internal Object subclass: WayCheck
         repeatsIn: (self nodes: "asSoonAs" in: ways)
         message: "another way of this stage has this already",
       self checkFindings: stage,
-      self checkPoints: stage
+      self checkPoints: stage,
+      self checkIntent: stage
     ) flatten
 
   /// The nodes under `key` on those of `ways` that have it.
@@ -201,6 +202,27 @@ internal Object subclass: WayCheck
       in: stage
       as: #exclusive
       message: "needs `checkAs: findings` on the stage: a point that is not met goes back as a mistake"
+
+  /// Only what says or shows what is asked for can be compared with that. It is the same in both
+  /// forms of a result.
+  class checkIntent: stage :: SpecNode -> List(ValidationError) =>
+    (stage has: "stages") ifTrue: [
+      ^self
+        refuse: "sameIntent"
+        in: stage
+        as: #exclusive
+        message: "a stage with stages takes over the result of its last one; write this there"
+    ]
+    kind := (BeamtalkExtension resultIn: stage) match: [
+      nil -> nil;
+      result -> result gives
+    ]
+    (#("task", "plan", "findings") includes: kind) ifTrue: [^#()]
+    self
+      refuse: "sameIntent"
+      in: stage
+      as: #exclusive
+      message: "needs `checkAs: task`, `plan` or `findings` on the stage: only these are compared with what the task asks for"
 
   /// What a stage inside can end with leads somewhere here, and nothing else does, apart from
   /// what comes from an answer at a gate of this stage.
