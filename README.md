@@ -364,6 +364,24 @@ that for stages inside another one with the same worker. What an agent may do st
 - All workers of one session have the same harness.
 - A stage with `checkAs: findings` can't have one, nor can one inside a stage with the same word.
 
+#### The status of the issue
+
+```yaml
+stages:
+  plan:
+    # as usual, and:
+    x-willow: {status: Planning}
+  build:
+    # as usual, and:
+    x-willow: {status: In progress}
+```
+
+`status` on a stage says which status the issue of the task has while the stage runs, by its name in the issue tracker. `Stage status` has it, or nil.
+
+- A stage without it has nil, also inside a stage that has one. For a runtime the one of the stage around it counts then.
+- It can stand in both forms of a stage, with stages or without.
+- Which statuses there are, and what happens if somebody else changes it, is up to the runtime. **An `ofs` from before it refuses it** as an unknown field.
+
 #### What runs which tests
 
 ```yaml

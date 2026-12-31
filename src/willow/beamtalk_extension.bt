@@ -47,6 +47,7 @@ Object subclass: BeamtalkExtension
           "foremanAlsoChecks" => [:v | v nonBlank],
           "exitChecks" => [:v | self checkExitChecks: v],
           "session" => [:v | self checkSession: v],
+          "status" => [:v | self checkStatus: v],
           IssueWrite key => [:v | IssueWrite check: v],
           StageResult key => [:v | StageResult check: v]
         };
@@ -325,6 +326,21 @@ Object subclass: BeamtalkExtension
     (self child: "session" in: n) match: [
       nil -> nil;
       word -> word value
+    ]
+
+  /// It is written as in the issue tracker. Only the runtime can say which ones there are.
+  class checkStatus: n :: SpecNode -> List(ValidationError) =>
+    n
+      matching: [:s |
+        s size <= 100 and: [s matchesRegex: "^[^\\p\{C}\\p\{Z}]+( [^\\p\{C}\\p\{Z}]+)*\\z"]
+      ]
+      form: "the name of a status in the issue tracker, one line of at most 100 characters"
+
+  /// The status that the issue of the task has while the stage in `n` runs, or nil.
+  class statusIn: n :: SpecNode -> String | Nil =>
+    (self child: "status" in: n) match: [
+      nil -> nil;
+      name -> name value
     ]
 
   /// Whether the pull request that the stage in `n` opens is a draft at first.

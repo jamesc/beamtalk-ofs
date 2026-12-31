@@ -1,0 +1,39 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `status` on stages: the one that the issue of the task has meanwhile.
+TestCase subclass: StageStatusTest
+
+  /// The smallest definition with `more` in the field of its stage.
+  textWith: more =>
+    (WillowFactory textOf: "smallest")
+      replaceAll: "exitChecks: [just test]"
+      with: "exitChecks: [just test]\n        {more}"
+
+  errors: more =>
+    WillowFactory short: (WillowFactory errorsIn: (self textWith: more))
+
+  testAStageHasItAsItIsWritten =>
+    f := WillowFactory resolve: (self textWith: "status: In progress")
+    self assert: (f unwrap blueprint stage: "work") status equals: "In progress"
+
+  testAStageWithoutItHasNone =>
+    f := WillowFactory read: "smallest"
+    self assert: (f stage: "work") status isNil
+
+  /// Which one counts inside is for the runtime to say.
+  testAStageWithStagesCanHaveOneToo =>
+    text := (WillowFactory textOf: "one-session")
+      replaceAll: "x-willow: \{session: author, approvals: 1}"
+      with: "x-willow: \{session: author, approvals: 1, status: Planning}"
+    f := (WillowFactory resolve: text) unwrap blueprint
+    #(plan) := f allStages select: [:s | s name =:= "plan"]
+    #(write) := f allStages select: [:s | s name =:= "write"]
+    self assert: plan status equals: "Planning"
+    self assert: write status isNil
+
+  testItIsTheNameOfOneStatus =>
+    self assert: (self errors: "status: ''") equals: #("work.X.status:format")
+    self assert: (self errors: "status: ' Planning'") equals: #("work.X.status:format")
+    self assert: (self errors: "status: [Planning]") equals: #("work.X.status:type")
+    self assert: (self errors: "status: {"x" repeat: 101}") equals: #("work.X.status:format")
