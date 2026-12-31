@@ -76,7 +76,8 @@ Object subclass: BeamtalkExtension
         #{
           "plugins" => [:v | PluginSpec checkMap: v],
           TestRun key => [:v | v list: [:i | TestRun check: i] min: 1],
-          "tokens" => [:v | v positiveInteger]
+          "tokens" => [:v | v positiveInteger],
+          IssueWrite key => [:v | LabelGroup checkIssue: v]
         };
       #worker ->
         #{
@@ -259,6 +260,14 @@ Object subclass: BeamtalkExtension
     (self child: TestRun key in: n) match: [
       nil -> #();
       tests -> tests items collect: [:i | TestRun from: i]
+    ]
+
+  /// The groups that an agent picks the labels of the issue from, in the order of the file; empty
+  /// if the factory in `n` doesn't say.
+  class issueLabelsIn: n :: SpecNode -> List(LabelGroup) =>
+    (self child: IssueWrite key in: n) match: [
+      nil -> #();
+      issue -> LabelGroup listFrom: issue
     ]
 
   /// How many tokens a task of the factory in `n` may use at most, or nil if it doesn't say.

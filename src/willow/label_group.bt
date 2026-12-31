@@ -1,0 +1,90 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// LabelGroup — labels of which an issue has one, such as `size`: an entry of `issue: labels:`
+/// under `x-willow` at the top of `factory.yaml`.
+///
+/// Which labels these are, one of three says: `oneOf` lists them, `prefix` is how their names
+/// begin, and `group` is a group in the issue tracker. Without any it is the group with this name.
+Value subclass: LabelGroup
+  field: name :: String
+  field: oneOf :: List(String) = #()
+  field: prefix :: String | Nil = nil
+  field: group :: String | Nil = nil
+  /// What the labels mean and when each fits, for the agent that picks one; or nil.
+  field: about :: String | Nil = nil
+  /// Whether an issue has to have one of them once it was looked at.
+  field: isRequired :: Boolean = false
+
+  class key -> String => "labels"
+
+  class kinds -> List(String) => #("oneOf", "prefix", "group")
+
+  /// Names with a place of their own in what a runtime writes to an issue.
+  class taken -> List(String) => #("status", "priority", "assignee")
+
+  /// The part `issue` at the top.
+  class checkIssue: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: #(self key),
+        n require: #(self key),
+        n at: self key check: [:v | self checkMap: v]
+      ) flatten
+    ]
+
+  class checkMap: node :: SpecNode -> List(ValidationError) =>
+    each := node entries: [:word :n | (self checkName: word at: n) ++ (self check: n)]
+    each isEmpty ifFalse: [^each]
+    node isEmptyMapping
+      ifTrue: [^node fail: #required message: "needs at least one group of labels"]
+    entries := node entriesInFileOrder
+    entries flatMap: [:entry |
+      #[name, n] := entry
+      same := entries select: [:other | other first lowercase =:= name lowercase]
+      same first first =:= name
+        ifTrue: [#()]
+        ifFalse: [
+          n
+            fail: #duplicate
+            message: "another group has this name, as upper and lower case don't matter"
+        ]
+    ]
+
+  class checkName: name :: String at: n :: SpecNode -> List(ValidationError) =>
+    name trim isEmpty ifTrue: [^n fail: #required message: "a group needs a name"]
+    (self taken includes: name lowercase)
+      ifTrue: [
+        n
+          fail: #exclusive
+          message: "`{name}` is no group of labels that an agent picks from; use another name"
+      ]
+      ifFalse: [#()]
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node mapping: [:n |
+      #(
+        n allow: self kinds ++ #("about", "required"),
+        n atMostOne: self kinds,
+        n at: "oneOf" check: [:v | v uniqueList: [:i | i nonBlank] min: 1],
+        n at: "prefix" check: [:v | v nonBlank],
+        n at: "group" check: [:v | v nonBlank],
+        n at: "about" check: [:v | v nonBlank],
+        n at: "required" check: [:v | v boolean]
+      ) flatten
+    ]
+
+  /// The groups in the part `issue`, in the order of the file.
+  class listFrom: node :: SpecNode -> List(LabelGroup) =>
+    (node child: self key) entriesInFileOrder collect: [:entry |
+      #[name, n] := entry
+      isWhole := (self kinds anySatisfy: [:k | n has: k]) not
+      LabelGroup new: #{
+        #name => name,
+        #oneOf => n get: "oneOf" ifAbsent: #(),
+        #prefix => n get: "prefix",
+        #group => isWhole ifTrue: [name] ifFalse: [n get: "group"],
+        #about => n get: "about",
+        #isRequired => n get: "required" ifAbsent: false
+      }
+    ]

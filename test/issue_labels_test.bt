@@ -1,0 +1,76 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `issue: labels:` under `x-willow` in `factory.yaml`.
+TestCase subclass: IssueLabelsTest
+
+  /// With a stage whose check names `asked`.
+  resolve: extension asking: asked =>
+    head := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n"
+    check := "\{exitChecks: [\{issue: \{labels: [{asked}]}}]}"
+    stage := "\{worker: f, prompt: p, to: end, x-willow: {check}}"
+    blueprint := "blueprint: \{worker: f, start: \{to: one}, stages: \{one: {stage}}}\n"
+    files := #{
+      "factory.yaml" => head ++ blueprint ++ extension,
+      "workers/f/worker.md" => "workerRole: foreman\n"
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parseOrdered: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: "Do it."
+        ]
+      }
+      )
+
+  groups: yaml => self resolve: "x-willow: \{issue: {yaml}}" asking: "type"
+
+  fields: result => result error collect: [:e | "{e field} {e rule}"]
+
+  testTheGroupsInTheOrderOfTheFile =>
+    type := "type: \{oneOf: [bug, chore], about: What it is., required: true}"
+    size := "Size: \{prefix: 'size::'}"
+    area := "area: \{group: Part}"
+    found := (self groups: "\{labels: \{{type}, {size}, {area}, kind: \{}}}") unwrap issueLabels
+    self assert: (found collect: [:g | g name]) equals: #("type", "Size", "area", "kind")
+    #(first, second, third, last) := found
+    self assert: first oneOf equals: #("bug", "chore")
+    self assert: first about equals: "What it is."
+    self assert: first isRequired
+    self assert: #[first group, first prefix] equals: #[nil, nil]
+    self assert: #[second prefix, second group, second isRequired] equals: #["size::", nil, false]
+    self assert: third group equals: "Part"
+    self assert: last group equals: "kind"
+
+  testThereAreNoneUnlessTheFactorySaysSo =>
+    self assert: (self resolve: "" asking: "type") unwrap issueLabels equals: #()
+
+  testWhatIsWrong =>
+    at := "x-willow.issue"
+    #(
+      {"\{}", #("{at}.labels required")},
+      {"\{labels: \{}}", #("{at}.labels required")},
+      {"\{labels: [type]}", #("{at}.labels type")},
+      {"\{labels: \{type: bug}}", #("{at}.labels.type type")},
+      {"\{labels: \{type: \{oneOf: []}}}", #("{at}.labels.type.oneOf range")},
+      {"\{labels: \{type: \{oneOf: [a], group: b}}}", #("{at}.labels.type.group exclusive")},
+      {"\{labels: \{type: \{required: yep}}}", #("{at}.labels.type.required type")},
+      {"\{labels: \{type: \{one: a}}}", #("{at}.labels.type.one unknown_field")},
+      {"\{labels: \{type: \{}, Type: \{}}}", #("{at}.labels.Type duplicate")},
+      {"\{labels: \{type: \{}, Priority: \{}}}", #("{at}.labels.Priority exclusive")}
+    )
+      do: [:pair |
+        {yaml, wrong} := pair
+        self assert: (self fields: (self groups: yaml)) equals: wrong
+      ]
+
+  /// A slip in the name would else ask for a group that nobody described.
+  testACheckNamesOnlyTheseGroups =>
+    extension := "x-willow: \{issue: \{labels: \{type: \{}, size: \{}}}}"
+    self assert: (self resolve: extension asking: "Type, size") isOk
+    self
+      assert: (self fields: (self resolve: extension asking: "type, sise"))
+      equals: #("blueprint.stages.one.x-willow.exitChecks[0].issue.labels[1] unknown_reference")

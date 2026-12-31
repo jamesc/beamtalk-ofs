@@ -643,6 +643,26 @@ x-willow:
 `Factory tokens` has it; it is `nil` if the field is left out. What counts, and what happens at the limit, is up to
 the runtime. It should only ever lower a limit that its operator has set.
 
+**The labels of the issue.** `factory.yaml` can describe groups of labels, from each of which an agent picks one:
+
+```yaml
+x-willow:
+  issue:
+    labels:
+      type:
+        oneOf: [bug, feature, chore]
+        about: What kind of change it is. A bug is something that worked before.
+      size:
+        prefix: "size::"        # or `group`: a group in the issue tracker; without any of the three it is the group `size`
+        about: S is done in an hour, L takes days.
+        required: true          # the issue has to have one
+```
+
+`Factory issueLabels` has them as `LabelGroup` values in the order of the file. Upper and lower case of the names don't
+matter, and `status`, `priority` and `assignee` can't be one. With such groups, `labels` of a check `issue` in `exitChecks`
+can name only these. Who picks the labels, and which it may set, is up to the runtime. **An `ofs` from before this refuses
+it** as an unknown field.
+
 **A to-do list.** A worker can say that its agent should keep one, so that people see how far it is:
 
 ```yaml
