@@ -45,6 +45,7 @@ Object subclass: BeamtalkExtension
           "draft" => [:v | v boolean],
           "checkAs" => [:v | v oneOf: StageResult checkKinds],
           "foremanAlsoChecks" => [:v | v nonBlank],
+          "sameIntent" => [:v | v boolean],
           "exitChecks" => [:v | self checkExitChecks: v],
           "session" => [:v | self checkSession: v],
           "status" => [:v | self checkStatus: v],
@@ -363,6 +364,14 @@ Object subclass: BeamtalkExtension
   class answersPointsIn: n :: SpecNode -> Boolean =>
     (self child: "answersPoints" in: n) match: [
       nil -> false;
+      wanted -> wanted value =:= true
+    ]
+
+  /// Whether the result of the stage in `n` is compared with what the task asks for, or nil if it
+  /// doesn't say.
+  class sameIntentIn: n :: SpecNode -> Boolean | Nil =>
+    (self child: "sameIntent" in: n) match: [
+      nil -> nil;
       wanted -> wanted value =:= true
     ]
 

@@ -196,6 +196,7 @@ Object subclass: FactoryResolver
       #approvals => s approvals,
       #isDraft => s isDraft,
       #answersPoints => s answersPoints,
+      #sameIntent => s sameIntent,
       #session => s session,
       #status => s status
     }

@@ -46,5 +46,8 @@ Value subclass: Stage
   field: isDraft :: Boolean = false
   /// Whether the stage's agent says of each point of the task whether it is met.
   field: answersPoints :: Boolean = false
+  /// Whether the result of the stage is compared with what the task asks for, or nil if the stage
+  /// doesn't say, which leaves it to the runtime.
+  field: sameIntent :: Boolean | Nil = nil
   field: session :: String | Nil = nil
   field: status :: String | Nil = nil
