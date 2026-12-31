@@ -660,7 +660,7 @@ x-willow:
 
 `Factory issueLabels` has them as `LabelGroup` values in the order of the file. Upper and lower case of the names don't
 matter, and `status`, `priority` and `assignee` can't be one. With such groups, `labels` of a check `issue` in `exitChecks`
-can name only these. Who picks the labels, and which it may set, is up to the runtime. **An `ofs` from before this refuses
+can name only these. They need a `blueprint`. Who picks the labels, and which it may set, is up to the runtime. **An `ofs` from before this refuses
 it** as an unknown field.
 
 **A to-do list.** A worker can say that its agent should keep one, so that people see how far it is:

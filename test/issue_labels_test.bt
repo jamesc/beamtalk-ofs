@@ -6,14 +6,14 @@ TestCase subclass: IssueLabelsTest
 
   /// With a stage whose check names `asked`.
   resolve: extension asking: asked =>
-    head := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n"
     check := "\{exitChecks: [\{issue: \{labels: [{asked}]}}]}"
     stage := "\{worker: f, prompt: p, to: end, x-willow: {check}}"
-    blueprint := "blueprint: \{worker: f, start: \{to: one}, stages: \{one: {stage}}}\n"
-    files := #{
-      "factory.yaml" => head ++ blueprint ++ extension,
-      "workers/f/worker.md" => "workerRole: foreman\n"
-    }
+    self resolve: "blueprint: \{worker: f, start: \{to: one}, stages: \{one: {stage}}}\n"
+      ++ extension
+
+  resolve: more =>
+    head := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n"
+    files := #{"factory.yaml" => head ++ more, "workers/f/worker.md" => "workerRole: foreman\n"}
     FactoryResolver
       resolve: (FactoryTree new: #{
         #root => ".",
@@ -47,6 +47,12 @@ TestCase subclass: IssueLabelsTest
 
   testThereAreNoneUnlessTheFactorySaysSo =>
     self assert: (self resolve: "" asking: "type") unwrap issueLabels equals: #()
+
+  /// Else they would do nothing, and nobody would hear of it.
+  testTheyNeedABlueprint =>
+    self
+      assert: (self fields: (self resolve: "x-willow: \{issue: \{labels: \{type: \{}}}}"))
+      equals: #("x-willow.issue.labels required")
 
   testWhatIsWrong =>
     at := "x-willow.issue"
