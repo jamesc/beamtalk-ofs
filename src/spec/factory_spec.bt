@@ -26,6 +26,8 @@ Value subclass: FactorySpec
   /// The groups that an agent picks the labels of the issue from, in the order of the file; empty
   /// if the factory doesn't say.
   field: issueLabels :: List(LabelGroup) = #()
+  /// Which issues count as ready, from `x-willow`, or nil.
+  field: ready :: ReadyRule | Nil = nil
 
   /// The spec version this library reads.
   class schemaVersion -> String => "0.2.0"
@@ -87,7 +89,8 @@ Value subclass: FactorySpec
       #plugins => BeamtalkExtension pluginsIn: n,
       #tokens => BeamtalkExtension tokensIn: n,
       #tests => BeamtalkExtension testsIn: n,
-      #issueLabels => BeamtalkExtension issueLabelsIn: n
+      #issueLabels => BeamtalkExtension issueLabelsIn: n,
+      #ready => BeamtalkExtension readyIn: n
     }
 
   /// `repositories` with the code forge filled in where the factory has only

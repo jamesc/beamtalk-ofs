@@ -1,0 +1,54 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// `ready` under `x-willow` in `factory.yaml`.
+TestCase subclass: ReadyRuleTest
+
+  resolve: extension =>
+    head := "schemaVersion: 0.2.0\nname: n\nrepositories: []\nworkerDefaults: \{model: m}\n"
+    files := #{
+      "factory.yaml" => head ++ extension,
+      "workers/f/worker.md" => "workerRole: foreman\n"
+    }
+    FactoryResolver
+      resolve: (FactoryTree new: #{
+        #root => ".",
+        #resources => files keys sort collect: [:path |
+          data := (YamlFile parse: (files at: path) path: path lineOffset: 0 allowEmpty: true
+          ) unwrap
+          #{#kind => kind, #name => name} := FactoryLoader classify: path
+          Resource kind: kind name: name path: path data: data body: "Do it."
+        ]
+      }
+      )
+
+  testItIsNilUnlessTheFactorySaysOne =>
+    #("", "x-willow: \{}") do: [:each | self assert: (self resolve: each) unwrap ready equals: nil]
+    #("x-willow", "x-beamtalk") do: [:key |
+      found := (self resolve: "{key}: \{ready: \{label: ready, status: To Do}}") unwrap ready
+      self assert: {found label, found status} equals: {"ready", "To Do"}
+    ]
+
+  testOneOfTheTwoIsEnough =>
+    label := (self resolve: "x-willow: \{ready: \{label: 'state::ready'}}") unwrap ready
+    self assert: {label label, label status} equals: {"state::ready", nil}
+    status := (self resolve: "x-willow: \{ready: \{status: Todo}}") unwrap ready
+    self assert: {status label, status status} equals: {nil, "Todo"}
+
+  testAnythingElseIsAnError =>
+    #(
+      #("\{}", ""),
+      #("ready", ""),
+      #("null", ""),
+      #("\{label: ''}", ".label"),
+      #("\{label: [a, b]}", ".label"),
+      #("\{status: 5}", ".status"),
+      #("\{labels: ready}", ".labels")
+    )
+      do: [:pair |
+        #(value, field) := pair
+        errors := (self resolve: "x-willow: \{ready: {value}}") error
+        self
+          assert: (errors collect: [:e | "{e path}:{e field}"])
+          equals: #("factory.yaml:x-willow.ready{field}")
+      ]

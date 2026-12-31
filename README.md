@@ -645,6 +645,19 @@ x-willow:
 `Factory tokens` has it; it is `nil` if the field is left out. What counts, and what happens at the limit, is up to
 the runtime. It should only ever lower a limit that its operator has set.
 
+**Issues that are ready.** `factory.yaml` can say what an open issue has to have so that the runtime offers it as
+one that can be started:
+
+```yaml
+x-willow:
+  ready:
+    label: ready          # or `status`, or both: then it needs the two of them
+    status: Todo
+```
+
+`Factory ready` has it as a `ReadyRule`; it is `nil` if the field is left out. Both are names as the issue tracker has
+them, and `ofs` can't say whether there are such. It starts nothing: a trigger with `issue_labeled` does that.
+
 **The labels of the issue.** `factory.yaml` can describe groups of labels, from each of which an agent picks one:
 
 ```yaml

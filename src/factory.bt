@@ -33,6 +33,9 @@ Value subclass: Factory
   field: tokens :: Integer | Nil = nil
   /// What runs which tests, empty if the factory doesn't say.
   field: tests :: List(TestRun) = #()
+  /// What an open issue has to have so that a runtime offers it as one that can be started, or nil
+  /// if the factory doesn't say.
+  field: ready :: ReadyRule | Nil = nil
 
   /// The groups that an agent picks the labels of the issue from, in the order of the file; empty
   /// if the factory doesn't say. The blueprint has them, so that a runtime can keep both together.
