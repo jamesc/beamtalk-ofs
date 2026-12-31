@@ -49,6 +49,20 @@ TestCase subclass: WayOutTest
     self assert: main otherwise equals: "main-is-red"
     self assert: main otherwiseResult equals: nil
 
+  /// The part ends then, and the stage around it says what follows.
+  testTheWaitForMainNamesAResult =>
+    text := (self
+      with: "- \{stage: main-is-red, when: It has failed.}"
+      as: "- \{stage: end, when: It has failed., x-willow: \{result: broken}}"
+    ) replaceAll: "otherwise: main-is-red" with: "otherwise: broken"
+      |> replaceAllRegex: "(?s)        main-is-red:.*?      to: end"
+         with: "      to:\n        - \{stage: build, when: It broke main., x-willow: \{result: broken}}\n        - \{stage: end, when: Main is green.}"
+    f := (WillowFactory resolve: text) unwrap
+    main := (f stage: "watch") mainPipelineCheck
+    self assert: {main otherwise, main otherwiseResult} equals: {"end", "broken"}
+    self assert: main timeoutMs equals: 12 * 60 * 60 * 1000
+    self assert: (f stage: "watch") result equals: nil
+
   testAStageWithThatNameCountsFirst =>
     text := (WillowFactory textOf: "verify-parts")
       replaceAll: "result: needs-changes"
