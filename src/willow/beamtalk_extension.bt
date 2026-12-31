@@ -78,7 +78,8 @@ Object subclass: BeamtalkExtension
           "plugins" => [:v | PluginSpec checkMap: v],
           TestRun key => [:v | v list: [:i | TestRun check: i] min: 1],
           "tokens" => [:v | v positiveInteger],
-          IssueWrite key => [:v | LabelGroup checkIssue: v]
+          IssueWrite key => [:v | LabelGroup checkIssue: v],
+          ReadyRule key => [:v | ReadyRule check: v]
         };
       #worker ->
         #{
@@ -276,6 +277,13 @@ Object subclass: BeamtalkExtension
     (self child: "tokens" in: n) match: [
       nil -> nil;
       count -> count value truncated
+    ]
+
+  /// Which issues the factory in `n` counts as ready, or nil if it doesn't say.
+  class readyIn: n :: SpecNode -> ReadyRule | Nil =>
+    (self child: ReadyRule key in: n) match: [
+      nil -> nil;
+      ready -> ReadyRule from: ready
     ]
 
   /// Whether the worker in `n` is to be asked for a to-do list. Off unless it says so.

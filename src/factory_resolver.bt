@@ -57,7 +57,8 @@ Object subclass: FactoryResolver
       #suites => d suites,
       #tasks => d tasks,
       #tokens => f tokens,
-      #tests => f tests
+      #tests => f tests,
+      #ready => f ready
     }
 
   class internal worker: w :: WorkerSpec in: ctx :: CheckContext -> Worker =>

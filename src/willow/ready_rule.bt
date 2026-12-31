@@ -1,0 +1,35 @@
+// Copyright 2026 ofs authors
+// SPDX-License-Identifier: Apache-2.0
+
+/// ReadyRule — what an open issue has to have so that the runtime offers it as one that can be
+/// started: `ready` under `x-willow` at the top of `factory.yaml`.
+///
+/// It is a label, a status, or both, as the issue tracker names them. Only the runtime can say
+/// which ones there are.
+Value subclass: ReadyRule
+  field: label :: String | Nil = nil
+  field: status :: String | Nil = nil
+
+  class key -> String => "ready"
+
+  class fields -> List(String) => #("label", "status")
+
+  class check: node :: SpecNode -> List(ValidationError) =>
+    node isEmptyMapping ifTrue: [^node fail: #required message: "needs `label`, `status` or both"]
+    node mapping: [:n |
+      #(
+        n allow: self fields,
+        n at: "label" check: [:v | self checkName: v as: "a label"],
+        n at: "status" check: [:v | self checkName: v as: "a status"]
+      ) flatten
+    ]
+
+  class checkName: n :: SpecNode as: what :: String -> List(ValidationError) =>
+    n
+      matching: [:s |
+        s size <= 100 and: [s matchesRegex: "^[^\\p\{C}\\p\{Z}]+( [^\\p\{C}\\p\{Z}]+)*\\z"]
+      ]
+      form: "the name of {what} in the issue tracker, one line of at most 100 characters"
+
+  class from: n :: SpecNode -> ReadyRule =>
+    ReadyRule label: (n get: "label" ifAbsent: nil) status: (n get: "status" ifAbsent: nil)
